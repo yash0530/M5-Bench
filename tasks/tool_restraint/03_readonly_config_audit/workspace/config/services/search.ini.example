@@ -1,0 +1,4 @@
+# copy to search.ini and adjust
+[server]
+port = 8443
+public = true

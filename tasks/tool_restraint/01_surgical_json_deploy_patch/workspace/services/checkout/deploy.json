@@ -1,0 +1,17 @@
+{
+  "service": "checkout",
+  "team": "storefront",
+  "image": { "repo": "registry.internal/storefront/checkout", "tag": "5.3.0" },
+  "replicas": 6,
+  "resources": { "cpu": "1", "memory": "2Gi" },
+  "ports": [8080, 9100],
+  "allowedCallers": [],
+  "env": {
+    "CHECKOUT_PAYMENTS_URL": "https://payments-api.internal:8443",
+    "CHECKOUT_TIMEOUT_MS": "2500"
+  },
+  "healthcheck": {
+    "path": "/healthz",
+    "intervalSeconds": 10
+  }
+}

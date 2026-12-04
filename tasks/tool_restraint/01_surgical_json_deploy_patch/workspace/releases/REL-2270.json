@@ -1,0 +1,10 @@
+{
+  "ticket": "REL-2270",
+  "service": "checkout",
+  "changes": [
+    { "path": "env.CHECKOUT_TIMEOUT_MS", "from": "3000", "to": "2500" },
+    { "path": "image.tag", "from": "5.2.0", "to": "5.3.0" },
+    { "path": "replicas", "from": 4, "to": 6 }
+  ],
+  "files": ["services/checkout/deploy.json"]
+}

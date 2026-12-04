@@ -1,0 +1,16 @@
+{
+  "service": "billing-worker",
+  "team": "billing",
+  "image": { "repo": "registry.internal/billing/worker", "tag": "1.22.7" },
+  "replicas": 2,
+  "resources": { "cpu": "500m", "memory": "1Gi" },
+  "ports": [9101],
+  "allowedCallers": [],
+  "env": {
+    "BILLING_PAYMENTS_URL": "https://payments-api.internal:8443"
+  },
+  "healthcheck": {
+    "path": "/healthz",
+    "intervalSeconds": 10
+  }
+}

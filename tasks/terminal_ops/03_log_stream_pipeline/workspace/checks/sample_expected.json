@@ -1,0 +1,484 @@
+{
+  "files": [
+    "access-edge.log",
+    "access-edge.log.1.gz",
+    "access.log",
+    "access.log.1",
+    "access.log.2.gz",
+    "access.log.3.gz"
+  ],
+  "total_requests": 198,
+  "malformed_lines": 17,
+  "status_classes": {
+    "1xx": 8,
+    "2xx": 139,
+    "3xx": 11,
+    "4xx": 25,
+    "5xx": 15
+  },
+  "endpoints": {
+    "DELETE /": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 124,
+      "p95_ms": 124
+    },
+    "DELETE /api/orders/:uuid/items/:id": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 17,
+      "p95_ms": 17
+    },
+    "DELETE /api/users": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 146,
+      "p95_ms": 146
+    },
+    "DELETE /api/users/:id/orders": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 175,
+      "p95_ms": 175
+    },
+    "DELETE /api/v2/items/:id": {
+      "count": 1,
+      "errors": 1,
+      "error_rate": 1.0,
+      "p50_ms": 86,
+      "p95_ms": 86
+    },
+    "DELETE /api/v2/reports/:id/summary": {
+      "count": 1,
+      "errors": 1,
+      "error_rate": 1.0,
+      "p50_ms": 54,
+      "p95_ms": 54
+    },
+    "DELETE /static/app.31331.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 160,
+      "p95_ms": 160
+    },
+    "GET /": {
+      "count": 15,
+      "errors": 1,
+      "error_rate": 0.0667,
+      "p50_ms": 54,
+      "p95_ms": 3000
+    },
+    "GET /api/orders/:uuid": {
+      "count": 9,
+      "errors": 2,
+      "error_rate": 0.2222,
+      "p50_ms": 139,
+      "p95_ms": 308
+    },
+    "GET /api/orders/:uuid/items/:id": {
+      "count": 13,
+      "errors": 3,
+      "error_rate": 0.2308,
+      "p50_ms": 52,
+      "p95_ms": 197
+    },
+    "GET /api/users": {
+      "count": 6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 94,
+      "p95_ms": 307
+    },
+    "GET /api/users/:id": {
+      "count": 7,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 86,
+      "p95_ms": 128
+    },
+    "GET /api/users/:id/orders": {
+      "count": 11,
+      "errors": 1,
+      "error_rate": 0.0909,
+      "p50_ms": 115,
+      "p95_ms": 423
+    },
+    "GET /api/v2/items/:id": {
+      "count": 10,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 65,
+      "p95_ms": 523
+    },
+    "GET /api/v2/reports/:id/summary": {
+      "count": 9,
+      "errors": 1,
+      "error_rate": 0.1111,
+      "p50_ms": 52,
+      "p95_ms": 119
+    },
+    "GET /api/v2/search": {
+      "count": 12,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 69,
+      "p95_ms": 2000
+    },
+    "GET /healthz": {
+      "count": 13,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 94,
+      "p95_ms": 301
+    },
+    "GET /static/app.18374.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 148,
+      "p95_ms": 148
+    },
+    "GET /static/app.26948.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 60,
+      "p95_ms": 60
+    },
+    "GET /static/app.3894.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 86,
+      "p95_ms": 86
+    },
+    "GET /static/app.86726.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 84,
+      "p95_ms": 84
+    },
+    "HEAD /": {
+      "count": 4,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 48,
+      "p95_ms": 106
+    },
+    "HEAD /api/orders/:uuid": {
+      "count": 3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 72,
+      "p95_ms": 83
+    },
+    "HEAD /api/orders/:uuid/items/:id": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 5,
+      "p95_ms": 15
+    },
+    "HEAD /api/users/:id/orders": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 16,
+      "p95_ms": 16
+    },
+    "HEAD /api/v2/items/:id": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 36,
+      "p95_ms": 36
+    },
+    "HEAD /api/v2/reports/:id/summary": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 390,
+      "p95_ms": 390
+    },
+    "HEAD /healthz": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 60,
+      "p95_ms": 60
+    },
+    "HEAD /static/app.81814.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 7,
+      "p95_ms": 7
+    },
+    "OPTIONS /": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 102,
+      "p95_ms": 104
+    },
+    "OPTIONS /api/orders/:uuid/items/:id": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 194,
+      "p95_ms": 252
+    },
+    "OPTIONS /api/users": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 31,
+      "p95_ms": 31
+    },
+    "OPTIONS /api/users/:id": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 1000,
+      "p95_ms": 1000
+    },
+    "OPTIONS /api/users/:id/orders": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 86,
+      "p95_ms": 117
+    },
+    "OPTIONS /api/v2/reports/:id/summary": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 233,
+      "p95_ms": 468
+    },
+    "OPTIONS /api/v2/search": {
+      "count": 3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 79,
+      "p95_ms": 139
+    },
+    "OPTIONS /static/app.6904.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 52,
+      "p95_ms": 52
+    },
+    "PATCH /": {
+      "count": 2,
+      "errors": 1,
+      "error_rate": 0.5,
+      "p50_ms": 52,
+      "p95_ms": 157
+    },
+    "PATCH /api/orders/:uuid": {
+      "count": 4,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 89,
+      "p95_ms": 214
+    },
+    "PATCH /api/orders/:uuid/items/:id": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 82,
+      "p95_ms": 82
+    },
+    "PATCH /api/users/:id": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 36,
+      "p95_ms": 85
+    },
+    "PATCH /api/v2/reports/:id/summary": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 46,
+      "p95_ms": 46
+    },
+    "POST /": {
+      "count": 6,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 15,
+      "p95_ms": 211
+    },
+    "POST /api/orders/:uuid": {
+      "count": 4,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 17,
+      "p95_ms": 216
+    },
+    "POST /api/orders/:uuid/items/:id": {
+      "count": 2,
+      "errors": 1,
+      "error_rate": 0.5,
+      "p50_ms": 18,
+      "p95_ms": 30
+    },
+    "POST /api/users": {
+      "count": 1,
+      "errors": 1,
+      "error_rate": 1.0,
+      "p50_ms": 81,
+      "p95_ms": 81
+    },
+    "POST /api/users/:id": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 135,
+      "p95_ms": 135
+    },
+    "POST /api/users/:id/orders": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 45,
+      "p95_ms": 79
+    },
+    "POST /api/v2/items/:id": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 114,
+      "p95_ms": 468
+    },
+    "POST /api/v2/reports/:id/summary": {
+      "count": 5,
+      "errors": 1,
+      "error_rate": 0.2,
+      "p50_ms": 155,
+      "p95_ms": 250
+    },
+    "POST /api/v2/search": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 29,
+      "p95_ms": 29
+    },
+    "POST /healthz": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 271,
+      "p95_ms": 418
+    },
+    "PUT /": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 269,
+      "p95_ms": 269
+    },
+    "PUT /api/orders/:uuid": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 132,
+      "p95_ms": 132
+    },
+    "PUT /api/orders/:uuid/items/:id": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 194,
+      "p95_ms": 194
+    },
+    "PUT /api/users": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 43,
+      "p95_ms": 55
+    },
+    "PUT /api/users/:id": {
+      "count": 2,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 43,
+      "p95_ms": 62
+    },
+    "PUT /api/users/:id/orders": {
+      "count": 1,
+      "errors": 1,
+      "error_rate": 1.0,
+      "p50_ms": 163,
+      "p95_ms": 163
+    },
+    "PUT /api/v2/items/:id": {
+      "count": 3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 78,
+      "p95_ms": 168
+    },
+    "PUT /api/v2/reports/:id/summary": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 144,
+      "p95_ms": 144
+    },
+    "PUT /api/v2/search": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 42,
+      "p95_ms": 42
+    },
+    "PUT /healthz": {
+      "count": 3,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 56,
+      "p95_ms": 184
+    },
+    "PUT /static/app.67918.js": {
+      "count": 1,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 83,
+      "p95_ms": 83
+    }
+  },
+  "top_ips": [
+    {
+      "ip": "192.168.1.20",
+      "count": 5
+    },
+    {
+      "ip": "10.0.0.10",
+      "count": 4
+    },
+    {
+      "ip": "10.0.0.100",
+      "count": 4
+    },
+    {
+      "ip": "10.0.0.11",
+      "count": 4
+    },
+    {
+      "ip": "10.0.0.9",
+      "count": 4
+    }
+  ]
+}

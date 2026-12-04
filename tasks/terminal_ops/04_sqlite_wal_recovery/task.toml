@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "terminal_ops.04_sqlite_wal_recovery"
+category = "terminal_ops"
+difficulty = "hard"
+reverse_test_required = false
+protected_paths = ["migrations/", "RUNBOOK.md", "README.md"]
+tags = ["sqlite", "wal", "integrity-check", "reindex", "migration", "data-repair", "idempotency"]
+
+[agent]
+timeout_sec = 360
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

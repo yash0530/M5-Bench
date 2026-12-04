@@ -1,0 +1,30 @@
+schema_version = "1.4"
+
+[task]
+id = "tool_restraint.01_surgical_json_deploy_patch"
+category = "tool_restraint"
+difficulty = "medium"
+reverse_test_required = false
+protected_paths = [
+  "services/payments-api-canary/",
+  "services/payments-worker/",
+  "services/ledger-sync/",
+  "services/checkout/",
+  "services/billing-worker/",
+  "services/refunds/",
+  "services/notifications/",
+  "tools/",
+  "docs/",
+  "Makefile",
+  "README.md",
+  "releases/schema.json",
+  "releases/REL-2270.json",
+]
+tags = ["surgical-edit", "byte-exact", "gitops", "negative-constraints", "structured-output"]
+
+[agent]
+timeout_sec = 360
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

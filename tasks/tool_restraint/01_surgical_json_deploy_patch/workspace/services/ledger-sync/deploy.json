@@ -1,0 +1,16 @@
+{
+  "service": "ledger-sync",
+  "team": "ledger",
+  "image": { "repo": "registry.internal/ledger/sync", "tag": "0.9.4" },
+  "replicas": 2,
+  "resources": { "cpu": "250m", "memory": "512Mi" },
+  "ports": [9200],
+  "allowedCallers": ["payments-worker"],
+  "env": {
+    "LEDGER_BATCH": "500"
+  },
+  "healthcheck": {
+    "path": "/healthz",
+    "intervalSeconds": 10
+  }
+}
