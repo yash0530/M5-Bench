@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "m5bench"
+version = "0.1.0"
+description = "Publishable Apple-Silicon (M5) benchmark suite combining Terminal-Bench 2.0 & FrontierCode verification with oMLX KV/concurrency/health telemetry."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+  "httpx>=0.27",
+  "matplotlib>=3.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+m5bench = "m5bench.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["m5bench*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

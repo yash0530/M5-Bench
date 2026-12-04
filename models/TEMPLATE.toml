@@ -1,0 +1,34 @@
+# Copy this file to models/<new-model>.toml and run:
+#   m5bench doctor --model models/<new-model>.toml
+#   m5bench run --model models/<new-model>.toml
+
+[model]
+id = "new-model-id"
+repo_id = "org/model-repo"
+model_path = "~/Models/new-model-dir"
+family = "qwen4"                        # qwen4 | qwen3.8 | inkling2 | generic
+engine = "omlx"
+quant = "oQ6e-mtp"
+bits_per_weight = 6.5
+backbone_bpw = 6.5
+architecture = "MoE / Dense description"
+qwen4_ple_ssd_offload = true
+mtp_enabled = true
+mtp_fixed_depth = 2
+a8_prefill_enabled = true
+turboquant_kv_enabled = false
+trust_remote_code = true
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 0.0
+repetition_penalty = 1.0
+reasoning_effort = "xhigh"
+preserve_thinking = true
+memory_guard_gb = 46
+max_concurrent_requests = 8
+hot_cache_max_size = "2GB"
+paged_ssd_cache_max_size = "40GB"
+hot_cache_write_through = true
+notes = "Describe model provenance and key tuning notes."
