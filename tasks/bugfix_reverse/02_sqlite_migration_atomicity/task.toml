@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "bugfix_reverse/02_sqlite_migration_atomicity"
+category = "bugfix_reverse"
+difficulty = "hard"
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md", "tests/conftest.py", "db/"]
+tags = ["python", "sqlite", "transactions", "migrations", "idempotency"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

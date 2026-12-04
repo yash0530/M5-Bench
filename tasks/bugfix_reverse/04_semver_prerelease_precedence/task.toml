@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "bugfix_reverse/04_semver_prerelease_precedence"
+category = "bugfix_reverse"
+difficulty = "medium"
+reverse_test_required = true
+protected_paths = ["pyproject.toml"]
+tags = ["python", "semver", "spec-compliance", "ordering", "duplicated-logic"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90
