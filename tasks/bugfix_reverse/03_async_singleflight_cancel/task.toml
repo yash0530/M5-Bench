@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "bugfix_reverse/03_async_singleflight_cancel"
+category = "bugfix_reverse"
+difficulty = "hard"
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "docs/"]
+tags = ["python", "asyncio", "cancellation", "race-condition", "single-flight", "cache"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90
