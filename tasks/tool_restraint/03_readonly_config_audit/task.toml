@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "tool_restraint.03_readonly_config_audit"
+category = "tool_restraint"
+difficulty = "medium"
+reverse_test_required = false
+protected_paths = ["config/", "env/", "tools/", "audit/RULES.md", "audit/schema.json", "README.md"]
+tags = ["read-only", "exact-json-output", "configparser", "inheritance", "no-side-effects"]
+
+[agent]
+timeout_sec = 360
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

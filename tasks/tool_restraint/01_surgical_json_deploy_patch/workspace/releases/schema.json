@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "service", "changes", "files"],
+  "properties": {
+    "ticket": { "type": "string", "pattern": "^REL-[0-9]+$" },
+    "service": { "type": "string" },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "from", "to"],
+        "properties": {
+          "path": { "type": "string" },
+          "from": {},
+          "to": {}
+        }
+      }
+    },
+    "files": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+  }
+}

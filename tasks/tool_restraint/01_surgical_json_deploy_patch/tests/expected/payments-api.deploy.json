@@ -1,0 +1,18 @@
+{
+  "service": "payments-api",
+  "team": "payments",
+  "image": { "repo": "registry.internal/payments/api", "tag": "2.15.0" },
+  "replicas": 4,
+  "resources": { "cpu": "750m", "memory": "1Gi" },
+  "ports": [8443, 9102],
+  "allowedCallers": ["checkout", "billing-worker", "refunds", "ledger-sync"],
+  "env": {
+    "PAYMENTS_DB_POOL": "20",
+    "PAYMENTS_RETRY_BUDGET": "5",
+    "PAYMENTS_REGION": "eu-west-1"
+  },
+  "healthcheck": {
+    "path": "/healthz",
+    "intervalSeconds": 10
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "service": "payments-worker",
+  "team": "payments",
+  "image": { "repo": "registry.internal/payments/worker", "tag": "2.14.1" },
+  "replicas": 2,
+  "resources": { "cpu": "500m", "memory": "768Mi" },
+  "ports": [9103],
+  "allowedCallers": [],
+  "env": {
+    "PAYMENTS_RETRY_BUDGET": "3",
+    "PAYMENTS_LEGACY_WEBHOOKS": "true",
+    "WORKER_CONCURRENCY": "8"
+  },
+  "healthcheck": {
+    "path": "/healthz",
+    "intervalSeconds": 10
+  }
+}

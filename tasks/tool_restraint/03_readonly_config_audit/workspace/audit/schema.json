@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fleet config audit findings v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "services_scanned", "findings", "counts"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "services_scanned": { "type": "array", "items": { "type": "string" } },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "file", "key", "detail"],
+        "properties": {
+          "rule": { "enum": ["PARSE_ERROR", "INVALID_PORT", "PORT_CONFLICT", "INVALID_BOOLEAN", "PUBLIC_WITHOUT_TLS", "UNDEFINED_ENV"] },
+          "file": { "type": "string" },
+          "key": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["PARSE_ERROR", "INVALID_PORT", "PORT_CONFLICT", "INVALID_BOOLEAN", "PUBLIC_WITHOUT_TLS", "UNDEFINED_ENV"],
+      "properties": {
+        "PARSE_ERROR": { "type": "integer" },
+        "INVALID_PORT": { "type": "integer" },
+        "PORT_CONFLICT": { "type": "integer" },
+        "INVALID_BOOLEAN": { "type": "integer" },
+        "PUBLIC_WITHOUT_TLS": { "type": "integer" },
+        "UNDEFINED_ENV": { "type": "integer" }
+      }
+    }
+  }
+}

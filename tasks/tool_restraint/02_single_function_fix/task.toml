@@ -1,0 +1,24 @@
+schema_version = "1.4"
+
+[task]
+id = "tool_restraint.02_single_function_fix"
+category = "tool_restraint"
+difficulty = "medium"
+reverse_test_required = false
+protected_paths = [
+  "tests/",
+  "textkit/__init__.py",
+  "textkit/cli.py",
+  "textkit/slug.py",
+  "textkit/wrap.py",
+  "pyproject.toml",
+  "README.md",
+]
+tags = ["surgical-fix", "ast-scope", "parser", "over-eager-refactor-trap", "pinned-behaviour"]
+
+[agent]
+timeout_sec = 360
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

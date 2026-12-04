@@ -1,0 +1,20 @@
+{
+  "service": "payments-api-canary",
+  "team": "payments",
+  "image": { "repo": "registry.internal/payments/api", "tag": "2.14.1" },
+  "replicas": 1,
+  "resources": { "cpu": "750m", "memory": "1Gi" },
+  "ports": [8443, 9102],
+  "allowedCallers": ["checkout"],
+  "env": {
+    "PAYMENTS_DB_POOL": "5",
+    "PAYMENTS_RETRY_BUDGET": "3",
+    "PAYMENTS_REGION": "eu-west-1",
+    "PAYMENTS_LEGACY_WEBHOOKS": "true",
+    "CANARY": "1"
+  },
+  "healthcheck": {
+    "path": "/healthz",
+    "intervalSeconds": 10
+  }
+}
