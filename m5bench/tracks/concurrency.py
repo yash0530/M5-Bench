@@ -59,6 +59,7 @@ class ConcurrencyConfig:
     # Stop sweeping higher N once the host shows these symptoms.
     stop_on_swap: bool = True
     stop_on_hard_pressure: bool = True
+    hard_stop_wired_gb: float = 47.5
     transport: httpx.AsyncBaseTransport | None = None  # test injection
     probes: HostProbes = field(default_factory=HostProbes)
 
@@ -272,7 +273,7 @@ async def measure_point(
         panics_before = await asyncio.to_thread(cfg.probes.panics)
         log_off = await asyncio.to_thread(server.log_offset)
 
-        poller = TelemetryPoller(server, cfg.probes, cfg.poll_interval_s)
+        poller = TelemetryPoller(server, cfg.probes, cfg.poll_interval_s, hard_stop_wired_gb=cfg.hard_stop_wired_gb)
         async with poller:
             # 2. Turn 1
             t1_payloads = [
@@ -375,6 +376,9 @@ async def run_concurrency_sweep(
             break
         if cfg.stop_on_hard_pressure and p.pressure_level_peak == "hard":
             log("[concurrency] hard memory pressure — stopping sweep before higher N")
+            break
+        if cfg.hard_stop_wired_gb is not None and p.peak_wired_gb >= cfg.hard_stop_wired_gb:
+            log(f"[concurrency] wired {p.peak_wired_gb:.2f} GB >= {cfg.hard_stop_wired_gb} — stopping sweep before higher N")
             break
     return points
 

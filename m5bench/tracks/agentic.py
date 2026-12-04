@@ -216,8 +216,9 @@ class ToolExecutor:
     def _t_bash(self, command: str, timeout_sec: int | None = None) -> str:
         remaining = max(1.0, self.deadline - time.monotonic())
         timeout = min(float(timeout_sec or DEFAULT_BASH_TIMEOUT_S), remaining)
+        agent_env = {k: v for k, v in self.sb.env().items() if not k.startswith(("M5_", "M5BENCH_"))}
         proc = subprocess.Popen(
-            ["bash", "-lc", command], cwd=self.ws, env=self.sb.env(), stdout=subprocess.PIPE,
+            ["bash", "-lc", command], cwd=self.ws, env=agent_env, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, start_new_session=True,
         )
         try:
@@ -351,6 +352,7 @@ class AgenticConfig:
     request_retries: int = 1
     request_timeout_s: float = 1800.0
     poll_interval_s: float = 1.0
+    hard_stop_wired_gb: float = 47.5
     keep_sandboxes: bool = False
     transport: httpx.AsyncBaseTransport | None = None
     probes: HostProbes = field(default_factory=HostProbes)
@@ -411,7 +413,7 @@ async def run_trial(
 
     mem_before = await asyncio.to_thread(cfg.probes.mem)
     panics_before = await asyncio.to_thread(cfg.probes.panics)
-    poller = TelemetryPoller(server, cfg.probes, cfg.poll_interval_s)
+    poller = TelemetryPoller(server, cfg.probes, cfg.poll_interval_s, hard_stop_wired_gb=cfg.hard_stop_wired_gb)
     try:
         async with poller:
             for turn_idx in range(max_turns):
@@ -540,6 +542,15 @@ async def run_agentic_suite(
                     f"turns={res.turns_used} class={res.failure_class} wall={res.wall_s:.0f}s "
                     f"reasoning_tok={res.total_reasoning_tokens} swapΔ={res.swap_delta_mb}"
                 )
+                if res.panics_delta > 0:
+                    log("[agentic] kernel panic detected — aborting suite")
+                    return results
+                if res.swap_delta_mb > 0:
+                    log("[agentic] swap growth detected — aborting suite")
+                    return results
+                if cfg.hard_stop_wired_gb is not None and res.peak_wired_gb >= cfg.hard_stop_wired_gb:
+                    log(f"[agentic] wired {res.peak_wired_gb:.2f} GB >= {cfg.hard_stop_wired_gb} — aborting suite")
+                    return results
     return results
 
 

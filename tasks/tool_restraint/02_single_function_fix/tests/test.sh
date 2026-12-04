@@ -15,8 +15,8 @@ cat > "$OUT_DIR/verifier_report.json" <<'JSON'
 {"functional_pass": false, "reverse_test_pass": null, "regression_pass": false, "scope_pass": false, "blockers_passed": false, "reward": 0, "details": {"error": "verifier did not complete"}}
 JSON
 
-PY="$(command -v python3.12 || command -v python3)"
-"$PY" -I "$TESTS_DIR/verify.py" --base "$BASE_DIR" --pristine "$TASK_DIR/workspace" --out "$OUT_DIR" \
+PY="${M5BENCH_PYTHON:-$(command -v python3.12 || command -v python3)}"
+"$PY" -I "$TESTS_DIR/verify.py" --base "$BASE_DIR" --pristine "${M5BENCH_PRISTINE_DIR:-$TASK_DIR/workspace}" --out "$OUT_DIR" \
   || echo "verify.py exited non-zero; reward stays fail-closed" >&2
 
 echo "reward=$(cat "$OUT_DIR/reward.txt") report=$OUT_DIR/verifier_report.json"

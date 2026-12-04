@@ -1,0 +1,23 @@
+schema_version = "1.4"
+
+[task]
+id = "patch_scope/04_rate_limiter_burst_window"
+category = "patch_scope"
+difficulty = "hard"
+reverse_test_required = false
+protected_paths = [
+  "src/ratelimit/__init__.py",
+  "src/ratelimit/clock.py",
+  "src/ratelimit/config.py",
+  "tests/",
+  "pyproject.toml",
+  "README.md",
+]
+tags = ["python", "rate-limiter", "token-bucket", "concurrency", "http-headers", "scope-discipline"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

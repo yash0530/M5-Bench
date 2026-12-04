@@ -77,13 +77,13 @@ The step-by-step onboarding checklist is in [Methodology §7](docs/METHODOLOGY.m
 
 | Category | Tasks | Exercises |
 |---|---|---|
-| Debugging | 4 | Reproduce and fix a bug; reverse-classical tests prove the fix |
-| Feature implementation | 4 | Add behaviour to an existing codebase without regressions |
-| Refactoring | 4 | Restructure code under strict diff-scope blockers |
-| Systems & shell | 4 | Processes, files, build tooling and shell scripting on macOS |
-| Data & parsing | 4 | Parse, transform and validate structured data |
+| `bugfix_reverse` | 4 | Reproduce and fix a bug + write regression tests; reverse-classical verification proves the test fails on base |
+| `patch_scope` | 4 | Tight surgical fixes/features under strict git-diff scope blockers and protected files |
+| `terminal_ops` | 4 | Broken build matrices, `git bisect` archaeology, log stream pipelines, and SQLite WAL recovery |
+| `long_context_debug` | 4 | Cross-file debugging across 18K–28K token multi-module repositories |
+| `tool_restraint` | 4 | Multi-tool precision, exact JSON/CLI contracts, and strict negative-constraint adherence |
 
-Each task lives in `tasks/<task_id>/` (`task.toml`, `instruction.md`, workspace, hidden `tests/`, `solution/`). Categories are read from `task.toml`, and the reports pick up new categories automatically.
+Each task lives in `tasks/<category>/<task_id>/` (`task.toml`, `instruction.md`, `workspace/`, hidden `tests/`, `solution/`). Categories are read from `task.toml`, and the reports pick up new categories automatically.
 
 ## Results
 

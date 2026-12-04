@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "aggregate_schema_version": 3,
+  "events": {
+    "AccountOpened": {
+      "current_version": 3,
+      "migrations": [
+        {
+          "from": 1,
+          "to": 2,
+          "description": "Rename 'initial_balance' to 'opening_cents' and default currency='USD'."
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "description": "Add default tier='STANDARD' and status='ACTIVE'."
+        }
+      ]
+    },
+    "FundsDeposited": {
+      "current_version": 2,
+      "migrations": [
+        {
+          "from": 1,
+          "to": 2,
+          "description": "Rename 'amount' to 'amount_cents'."
+        }
+      ]
+    },
+    "FundsWithdrawn": {
+      "current_version": 2,
+      "migrations": [
+        {
+          "from": 1,
+          "to": 2,
+          "description": "Rename 'amount' to 'amount_cents'."
+        }
+      ]
+    },
+    "FundsReserved": {
+      "current_version": 2,
+      "migrations": [
+        {
+          "from": 1,
+          "to": 2,
+          "description": "Rename 'hold_amount' to 'amount_cents'."
+        }
+      ]
+    }
+  }
+}

@@ -9,6 +9,7 @@ tmp/
 /tmp/
 .DS_Store
 *.log
+!tasks/**/*.log
 *.tmp
 .worktrees/
 .pytest_cache/

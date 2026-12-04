@@ -8,7 +8,7 @@ TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TASK_DIR="$(dirname "$TESTS_DIR")"
 WORK="$(pwd)"
 OUT="${M5BENCH_VERIFIER_DIR:-$WORK/.m5bench_verifier}"
-BASE="${M5BENCH_BASE_DIR:-$TASK_DIR/workspace}"
+BASE="${M5BENCH_PRISTINE_DIR:-${M5BENCH_BASE_DIR:-$TASK_DIR/workspace}}"
 mkdir -p "$OUT"
 printf '0' > "$OUT/reward.txt"   # fail closed until the grader says otherwise
 

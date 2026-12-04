@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "default_capacities": {
+    "cpu": 8,
+    "mem_gb": 32,
+    "gpu": 4,
+    "io_slot": 4
+  },
+  "scheduler": {
+    "aging_per_tick": 0.5,
+    "max_ticks": 500,
+    "default_retry_backoff_ticks": 1
+  }
+}

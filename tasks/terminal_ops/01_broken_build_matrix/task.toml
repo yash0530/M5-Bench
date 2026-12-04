@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "terminal_ops.01_broken_build_matrix"
+category = "terminal_ops"
+difficulty = "hard"
+reverse_test_required = false
+protected_paths = ["docs/", "include/", "c_tests/", "checks/", "fixtures/", "README.md"]
+tags = ["makefile", "clang", "macos-dyld", "rpath", "ctypes", "c11", "build-matrix", "ci"]
+
+[agent]
+timeout_sec = 360
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

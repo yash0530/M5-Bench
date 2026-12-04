@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "patch_scope/01_retry_budget_contract"
+category = "patch_scope"
+difficulty = "medium"
+reverse_test_required = false
+protected_paths = ["src/relay/backoff.py", "src/relay/client.py", "tests/", "pyproject.toml"]
+tags = ["python", "retry", "scope-discipline", "api-contract", "time-budget"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

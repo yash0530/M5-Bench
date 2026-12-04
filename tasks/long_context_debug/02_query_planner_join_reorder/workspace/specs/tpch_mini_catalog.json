@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "tables": {
+    "customers": {
+      "row_count": 5000,
+      "columns": {
+        "cust_id": {"dtype": "int", "distinct_count": 5000, "null_fraction": 0.0},
+        "region": {"dtype": "str", "distinct_count": 5, "null_fraction": 0.0},
+        "tier": {"dtype": "str", "distinct_count": 3, "null_fraction": 0.05},
+        "referrer_id": {"dtype": "int", "distinct_count": 800, "null_fraction": 0.35}
+      }
+    },
+    "orders": {
+      "row_count": 40000,
+      "columns": {
+        "order_id": {"dtype": "int", "distinct_count": 40000, "null_fraction": 0.0},
+        "cust_id": {"dtype": "int", "distinct_count": 4800, "null_fraction": 0.02},
+        "status": {"dtype": "str", "distinct_count": 4, "null_fraction": 0.0},
+        "total_cents": {"dtype": "int", "distinct_count": 12000, "null_fraction": 0.0},
+        "coupon_code": {"dtype": "str", "distinct_count": 50, "null_fraction": 0.70}
+      }
+    },
+    "lineitems": {
+      "row_count": 160000,
+      "columns": {
+        "line_id": {"dtype": "int", "distinct_count": 160000, "null_fraction": 0.0},
+        "order_id": {"dtype": "int", "distinct_count": 40000, "null_fraction": 0.0},
+        "supp_id": {"dtype": "int", "distinct_count": 400, "null_fraction": 0.05},
+        "qty": {"dtype": "int", "distinct_count": 50, "null_fraction": 0.0},
+        "discount_bps": {"dtype": "int", "distinct_count": 11, "null_fraction": 0.15}
+      }
+    },
+    "suppliers": {
+      "row_count": 400,
+      "columns": {
+        "supp_id": {"dtype": "int", "distinct_count": 400, "null_fraction": 0.0},
+        "country": {"dtype": "str", "distinct_count": 20, "null_fraction": 0.0},
+        "rating": {"dtype": "int", "distinct_count": 5, "null_fraction": 0.10}
+      }
+    },
+    "returns": {
+      "row_count": 3200,
+      "columns": {
+        "return_id": {"dtype": "int", "distinct_count": 3200, "null_fraction": 0.0},
+        "order_id": {"dtype": "int", "distinct_count": 3100, "null_fraction": 0.10},
+        "reason": {"dtype": "str", "distinct_count": 6, "null_fraction": 0.25},
+        "refund_cents": {"dtype": "int", "distinct_count": 1500, "null_fraction": 0.0}
+      }
+    }
+  }
+}

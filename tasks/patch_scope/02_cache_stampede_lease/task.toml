@@ -1,0 +1,22 @@
+schema_version = "1.4"
+
+[task]
+id = "patch_scope/02_cache_stampede_lease"
+category = "patch_scope"
+difficulty = "hard"
+reverse_test_required = false
+protected_paths = [
+  "src/cachekit/__init__.py",
+  "src/cachekit/store.py",
+  "docs/",
+  "tests/",
+  "pyproject.toml",
+]
+tags = ["python", "concurrency", "single-flight", "cache-stampede", "scope-discipline"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

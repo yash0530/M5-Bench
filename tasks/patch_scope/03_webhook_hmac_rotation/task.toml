@@ -1,0 +1,23 @@
+schema_version = "1.4"
+
+[task]
+id = "patch_scope/03_webhook_hmac_rotation"
+category = "patch_scope"
+difficulty = "medium"
+reverse_test_required = false
+protected_paths = [
+  "src/hookguard/__init__.py",
+  "src/hookguard/crypto.py",
+  "src/hookguard/errors.py",
+  "src/hookguard/signer.py",
+  "tests/",
+  "pyproject.toml",
+]
+tags = ["python", "security", "hmac", "key-rotation", "webhook", "scope-discipline"]
+
+[agent]
+timeout_sec = 300
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

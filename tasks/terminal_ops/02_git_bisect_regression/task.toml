@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "terminal_ops.02_git_bisect_regression"
+category = "terminal_ops"
+difficulty = "hard"
+reverse_test_required = false
+protected_paths = ["repo.bundle", "README.md", "repro/"]
+tags = ["git", "git-bisect", "git-bundle", "regression", "patch", "root-cause-analysis"]
+
+[agent]
+timeout_sec = 360
+max_turns = 25
+
+[verifier]
+timeout_sec = 90

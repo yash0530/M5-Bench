@@ -68,17 +68,29 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"port {args.port}: {'free' if port_is_free(args.port) else 'IN USE'}")
     if not port_is_free(args.port):
         problems.append(f"port {args.port} in use")
-    for toml in sorted(Path(args.models_dir).glob("*.toml")):
-        if toml.stem.upper() == "TEMPLATE":
-            continue
-        try:
-            spec = ModelSpec.from_toml(toml)
-        except Exception as exc:  # noqa: BLE001
-            print(f"model {toml.name}: INVALID ({exc})")
-            problems.append(f"{toml.name} invalid")
-            continue
+    specs: list[ModelSpec] = []
+    if getattr(args, "model", None):
+        for m in args.model:
+            try:
+                specs.append(resolve_model(m, args.models_dir))
+            except Exception as exc:  # noqa: BLE001
+                print(f"model {m}: INVALID ({exc})")
+                problems.append(f"{m} invalid")
+    else:
+        for toml in sorted(Path(args.models_dir).glob("*.toml")):
+            if toml.stem.upper() == "TEMPLATE":
+                continue
+            try:
+                specs.append(ModelSpec.from_toml(toml))
+            except Exception as exc:  # noqa: BLE001
+                print(f"model {toml.name}: INVALID ({exc})")
+                problems.append(f"{toml.name} invalid")
+                continue
+    for spec in specs:
         present = spec.resolved_model_path().exists()
         print(f"model {spec.id}: {spec.resolved_model_path()} {'OK' if present else 'missing'}")
+        if getattr(args, "model", None) and not present:
+            problems.append(f"model weights missing: {spec.resolved_model_path()}")
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
@@ -155,8 +167,12 @@ def cmd_agentic(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     """Full serialized pipeline: per model → concurrency → context → agentic."""
+    from .hardware import probe_hardware
+    from .schema import write_json
+
     skip = set(_csv(args.skip))
     baseline = _preflight()
+    write_json(Path(args.results) / "hardware.json", probe_hardware())
     for m in args.model:
         spec = resolve_model(m)
         print(f"=== {spec.id} ===")
@@ -253,6 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("doctor", help="probe hardware + host health")
     p.add_argument("--port", type=int, default=8099)
     p.add_argument("--models-dir", default="models")
+    p.add_argument("--model", action="append", help="optional model id or TOML path (repeatable)")
     p.add_argument("--baseline-panics", type=int, default=0)
 
     p = sub.add_parser("concurrency", help="Track A: subagent concurrency & cache purge")

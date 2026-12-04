@@ -65,7 +65,7 @@ def missing_task_files(task_dir: Path) -> list[str]:
 
 
 def load_task(task_dir: Path) -> TaskSpec:
-    task_dir = Path(task_dir)
+    task_dir = Path(task_dir).resolve()
     meta = tomllib.loads((task_dir / "task.toml").read_text())
     return TaskSpec(
         task_id=str(_first(meta, "task_id", "metadata.task_id", "task.id", default=task_dir.name)),
@@ -85,12 +85,17 @@ def load_task(task_dir: Path) -> TaskSpec:
 
 
 def discover_tasks(tasks_root: Path | str = "tasks", task_ids: list[str] | None = None) -> list[TaskSpec]:
-    """Find every complete task under ``tasks/<category>/<task_id>/``, sorted."""
+    """Find every complete task under ``tasks/<category>/<task_id>/``, a category dir, or a single task dir."""
     root = Path(tasks_root)
     out: list[TaskSpec] = []
     if not root.is_dir():
         return out
-    for task_toml in sorted(root.glob("*/*/task.toml")):
+    candidates: list[Path] = []
+    if (root / "task.toml").is_file():
+        candidates = [root / "task.toml"]
+    else:
+        candidates = sorted(root.glob("*/task.toml")) or sorted(root.glob("*/*/task.toml"))
+    for task_toml in candidates:
         tdir = task_toml.parent
         if missing_task_files(tdir):
             continue
@@ -123,6 +128,10 @@ class Sandbox:
         return self.root / "workspace"
 
     @property
+    def pristine(self) -> Path:
+        return self.root / "pristine_workspace"
+
+    @property
     def home(self) -> Path:
         return self.root / "home"
 
@@ -143,8 +152,14 @@ class Sandbox:
         return self.root / "verifier_report.json"
 
     def env(self) -> dict[str, str]:
+        import sys
+
         base = {k: v for k, v in os.environ.items() if k in ("PATH", "LANG", "LC_ALL", "TERM", "SHELL", "USER")}
         base.setdefault("PATH", "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin")
+        py_bin = str(Path(sys.executable).parent)
+        path_parts = [p for p in base["PATH"].split(":") if p]
+        if py_bin not in path_parts:
+            base["PATH"] = f"{py_bin}:{base['PATH']}"
         base.update(
             HOME=str(self.home),
             TMPDIR=str(self.tmp),
@@ -153,12 +168,16 @@ class Sandbox:
             PYTHONDONTWRITEBYTECODE="1",
             M5_SANDBOX=str(self.root),
             M5_WORKSPACE=str(self.workspace),
+            M5_PRISTINE_DIR=str(self.pristine),
             M5_TESTS_DIR=str(self.tests_dir),
             M5_VERIFIER_DIR=str(self.root),
             M5_REWARD_FILE=str(self.reward_file),
             M5_REPORT_FILE=str(self.report_file),
             M5_BASE_COMMIT=self.base_commit,
             M5_TASK_ID=self.task.task_id,
+            M5BENCH_PRISTINE_DIR=str(self.pristine),
+            M5BENCH_VERIFIER_DIR=str(self.root),
+            M5BENCH_PYTHON=sys.executable,
         )
         return base
 
@@ -175,9 +194,11 @@ class Sandbox:
 
 def create_sandbox(task: TaskSpec, keep: bool = False) -> Sandbox:
     """mktemp sandbox with isolated HOME/TMPDIR and a git baseline commit."""
-    root = Path(tempfile.mkdtemp(prefix=f"m5bench-{task.task_id}-")).resolve()
+    safe_id = task.task_id.replace("/", "_")
+    root = Path(tempfile.mkdtemp(prefix=f"m5bench-{safe_id}-")).resolve()
     sb = Sandbox(task=task, root=root, keep=keep)
     shutil.copytree(task.task_dir / "workspace", sb.workspace, symlinks=True)
+    shutil.copytree(task.task_dir / "workspace", sb.pristine, symlinks=True)
     sb.home.mkdir()
     sb.tmp.mkdir()
     (sb.home / ".gitconfig").write_text("[user]\n\tname = m5bench\n\temail = m5bench@localhost\n")
@@ -222,6 +243,7 @@ class ScriptResult:
 
 def run_script(script: Path, sb: Sandbox, timeout_s: float, cwd: Path | None = None) -> ScriptResult:
     """Run ``bash script`` in its own process group; kill the group on timeout."""
+    script = Path(script).resolve()
     t0 = time.monotonic()
     proc = subprocess.Popen(
         ["bash", str(script)],
@@ -343,7 +365,22 @@ def verify(sb: Sandbox) -> VerifierOutcome:
 
 def run_oracle(task: TaskSpec, keep: bool = False) -> VerifierOutcome:
     with create_sandbox(task, keep=keep) as sb:
-        run_script(task.task_dir / "solution" / "solve.sh", sb, max(task.agent_timeout_sec, 60))
+        solve_res = run_script(task.task_dir / "solution" / "solve.sh", sb, max(task.agent_timeout_sec, 60))
+        if solve_res.returncode != 0:
+            return VerifierOutcome(
+                reward=0.0,
+                passed=False,
+                functional_pass=False,
+                reverse_test_pass=None,
+                regression_pass=False,
+                scope_pass=False,
+                blockers_passed=False,
+                timed_out=bool(getattr(solve_res, "timed_out", False)),
+                returncode=solve_res.returncode,
+                stdout=solve_res.stdout,
+                stderr=f"solve.sh exited with {solve_res.returncode}\n{solve_res.stderr}",
+                report={"solve_returncode": solve_res.returncode, "solve_stderr": solve_res.stderr},
+            )
         return verify(sb)
 
 

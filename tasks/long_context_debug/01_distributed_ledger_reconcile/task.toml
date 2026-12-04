@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "long_context_debug/01_distributed_ledger_reconcile"
+category = "long_context_debug"
+difficulty = "hard"
+tags = ["python", "distributed-ledger", "merkle", "checkpointing", "reconciliation", "multi-file"]
+
+[agent]
+timeout_sec = 420
+max_turns = 30
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md", "docs/", "specs/"]

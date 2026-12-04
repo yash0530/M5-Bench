@@ -420,7 +420,9 @@ class OMLXServerManager:
         return self
 
     def wait_healthy(self, timeout_s: float | None = None) -> None:
-        deadline = time.monotonic() + (timeout_s or self.health_timeout_s)
+        t0 = time.monotonic()
+        deadline = t0 + (timeout_s or self.health_timeout_s)
+        preload_deadline = t0 + max(timeout_s or self.health_timeout_s, self.load_timeout_s)
         last_err = ""
         while time.monotonic() < deadline:
             if self.proc is not None and self.proc.poll() is not None:
@@ -431,6 +433,9 @@ class OMLXServerManager:
                 r = httpx.get(f"{self.base_url}/health", timeout=2.0)
                 if r.status_code == 200:
                     return
+                if r.status_code == 503 and timeout_s is None:
+                    # Server is up and preloading pinned weights into Metal; grant load_timeout_s.
+                    deadline = max(deadline, preload_deadline)
                 last_err = f"HTTP {r.status_code}"
             except httpx.HTTPError as exc:
                 last_err = str(exc)

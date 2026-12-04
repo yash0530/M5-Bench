@@ -56,11 +56,11 @@ log = logging.getLogger(__name__)
 
 GIB_TO_GB = 1024**3 / 1e9
 METAL_WIRED_CAP_GIB = 50.0
-METAL_WIRED_CAP_GB = METAL_WIRED_CAP_GIB * GIB_TO_GB  # ~53.69 GB
+METAL_WIRED_CAP_GB = METAL_WIRED_CAP_GIB  # hardware.py reports GiB in *_gb fields (51200 MiB = 50.0 GiB)
 HEALTHY_WIRED_GB = 47.5
 REFERENCE_CTX_TOKENS = 65_536  # "64K" reference depth for cold TTFT / prefill
 REFERENCE_CTX_TOLERANCE = 0.10
-UNHEALTHY_PRESSURE = {"critical", "urgent", "warn_critical"}
+UNHEALTHY_PRESSURE = {"critical", "urgent", "warn_critical", "hard"}
 FAILURE_CLASSES = ("execution", "coherence", "verification", "infrastructure")
 TAXONOMY_KEYS = ("none",) + FAILURE_CLASSES
 
@@ -298,7 +298,21 @@ class ModelBundle:
     @property
     def healthy(self) -> bool:
         c = self.card
-        return c.swap_mb_total <= 0 and c.panics_total == 0 and 0 < c.peak_wired_gb <= HEALTHY_WIRED_GB
+        if c.swap_mb_total > 0 or c.panics_total != 0 or c.peak_wired_gb <= 0:
+            return False
+        if self.context and c.max_healthy_ctx_tokens <= 0:
+            return False
+        if any((_num(t.peak_wired_gb) or 0.0) > HEALTHY_WIRED_GB for t in self.agentic):
+            return False
+        if self.concurrency and not any((_num(p.peak_wired_gb) or 0.0) <= HEALTHY_WIRED_GB and _point_is_clean(p) for p in self.concurrency):
+            return False
+        # Ignore intentional boundary-probe stops (ok=False & stopped_reason with 0 swap/panics)
+        non_stop_wired = (
+            [_num(p.peak_wired_gb) or 0.0 for p in self.concurrency if p.all_ok]
+            + [_num(p.peak_wired_gb) or 0.0 for p in self.context if p.ok or not p.stopped_reason]
+            + [_num(t.peak_wired_gb) or 0.0 for t in self.agentic]
+        )
+        return bool(non_stop_wired) and max(non_stop_wired) <= HEALTHY_WIRED_GB
 
 
 def _point_is_clean(p: ConcurrencyPoint) -> bool:
@@ -307,6 +321,7 @@ def _point_is_clean(p: ConcurrencyPoint) -> bool:
         and (p.hot_cache_evictions or 0) == 0
         and (_num(p.swap_delta_mb) or 0.0) <= 0
         and (p.panics_delta or 0) == 0
+        and str(p.pressure_level_peak or "").lower() in ("normal", "ok", "")
     )
 
 
@@ -461,7 +476,11 @@ def build_bundle(
     else:
         kv_hit = 100.0 * (_first(_mean(p.turn2_cached_frac_mean for p in conc_default), _mean(p.warm_cached_frac for p in ctx), 0.0))
 
-    peak_wired = _max([p.peak_wired_gb for p in conc] + [p.peak_wired_gb for p in ctx] + [t.peak_wired_gb for t in agentic]) or 0.0
+    peak_wired = _max(
+        [p.peak_wired_gb for p in conc]
+        + [p.peak_wired_gb for p in ctx if p.ok or not p.stopped_reason]
+        + [t.peak_wired_gb for t in agentic]
+    ) or 0.0
     swap = sum(max(0.0, v) for v in _clean([p.swap_delta_mb for p in conc] + [p.swap_delta_mb for p in ctx] + [t.swap_delta_mb for t in agentic]))
     panics = sum(int(x or 0) for x in [p.panics_delta for p in conc] + [p.panics_delta for p in ctx] + [t.panics_delta for t in agentic])
 

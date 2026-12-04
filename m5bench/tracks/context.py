@@ -184,7 +184,7 @@ async def run_context_sweep(
             proj = projected_wired_gb(wired_hist, target)
             if proj is not None and proj >= cfg.hard_stop_wired_gb:
                 log(f"[context] {depth_label(target)}: projected wired {proj:.1f} GB ≥ {cfg.hard_stop_wired_gb} — stopping")
-                points.append(_stopped_point(spec, target, f"projected_wired_gb={proj:.2f}", proj))
+                points.append(_stopped_point(spec, target, f"projected_wired_gb={proj:.2f}", 0.0))
                 break
 
             doc, needles = build_haystack(target, cfg.seed, cpt)
@@ -246,7 +246,7 @@ async def run_context_sweep(
                 # depths land on target (system + chat-template overhead is tiny).
                 cpt = max(1.0, min(8.0, len(cold_msgs[1]["content"]) / actual))
             warm_decode = warm.decode_tps if warm is not None and warm.ok else None
-            if ref_decode is None and warm_decode:
+            if warm_decode and (ref_decode is None or abs(target - 65_536) <= 10_000):
                 ref_decode = warm_decode
             retention = round(warm_decode / ref_decode, 4) if warm_decode and ref_decode else None
 

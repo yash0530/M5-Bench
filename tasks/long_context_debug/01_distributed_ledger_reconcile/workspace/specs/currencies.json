@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "currencies": {
+    "USD": {
+      "minor_unit_exponent": 2,
+      "settlement_cutoff_epochs": 1,
+      "clearing_transit_prefix": "transit:USD"
+    },
+    "EUR": {
+      "minor_unit_exponent": 2,
+      "settlement_cutoff_epochs": 1,
+      "clearing_transit_prefix": "transit:EUR"
+    },
+    "GBP": {
+      "minor_unit_exponent": 2,
+      "settlement_cutoff_epochs": 1,
+      "clearing_transit_prefix": "transit:GBP"
+    },
+    "JPY": {
+      "minor_unit_exponent": 0,
+      "settlement_cutoff_epochs": 1,
+      "clearing_transit_prefix": "transit:JPY"
+    },
+    "BHD": {
+      "minor_unit_exponent": 3,
+      "settlement_cutoff_epochs": 2,
+      "clearing_transit_prefix": "transit:BHD"
+    },
+    "CHF": {
+      "minor_unit_exponent": 2,
+      "settlement_cutoff_epochs": 1,
+      "clearing_transit_prefix": "transit:CHF"
+    }
+  },
+  "default_fx_precision": 8
+}

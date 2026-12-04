@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "description": "Historical v1/v2 event fixtures for offline migration verification",
+  "streams": [
+    {
+      "stream_id": "legacy-001",
+      "events": [
+        {
+          "event_type": "AccountOpened",
+          "schema_version": 1,
+          "command_id": "leg-cmd-1",
+          "payload": {"initial_balance": 25000}
+        },
+        {
+          "event_type": "FundsDeposited",
+          "schema_version": 1,
+          "command_id": "leg-cmd-2",
+          "payload": {"amount": 5000}
+        },
+        {
+          "event_type": "AuditNoteAdded",
+          "schema_version": 1,
+          "command_id": "leg-cmd-3",
+          "payload": {"note": "kyc_verified"}
+        },
+        {
+          "event_type": "FundsReserved",
+          "schema_version": 1,
+          "command_id": "leg-cmd-4",
+          "payload": {"hold_amount": 3000}
+        },
+        {
+          "event_type": "FundsWithdrawn",
+          "schema_version": 1,
+          "command_id": "leg-cmd-5",
+          "payload": {"amount": 2000}
+        }
+      ]
+    },
+    {
+      "stream_id": "legacy-002",
+      "events": [
+        {
+          "event_type": "AccountOpened",
+          "schema_version": 2,
+          "command_id": "leg-cmd-10",
+          "payload": {"opening_cents": 10000, "currency": "EUR"}
+        },
+        {
+          "event_type": "FundsDeposited",
+          "schema_version": 2,
+          "command_id": "leg-cmd-11",
+          "payload": {"amount_cents": 4500}
+        }
+      ]
+    }
+  ]
+}
