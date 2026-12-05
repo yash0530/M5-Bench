@@ -293,3 +293,109 @@ def test_report_v2_multitrial_and_fidelity_plus_parity(tmp_path: Path) -> None:
     card_md = (results_dir / "cards" / "qwen4-35b-a3b-oq4e.md").read_text()
     assert "Quantization Fidelity & Logit Calibration (Track Q)" in card_md
     assert "Pass^3" in card_md
+
+
+def _dummy_trial_res(task_id: str, trial_idx: int, *, swap_delta_mb: float = 0.0) -> AgenticTrialResult:
+    return AgenticTrialResult(
+        model_id=SPEC.id,
+        task_id=task_id,
+        category="bugfix_reverse",
+        trial_idx=trial_idx,
+        reasoning_effort="high",
+        reward=1.0,
+        passed=True,
+        blockers_passed=True,
+        functional_pass=True,
+        reverse_test_pass=True,
+        regression_pass=True,
+        scope_pass=True,
+        first_try_pass=True,
+        failure_class="none",
+        failure_detail="",
+        wall_s=1.0,
+        turns_used=1,
+        total_prompt_tokens=100,
+        total_cached_tokens=50,
+        total_completion_tokens=20,
+        total_reasoning_tokens=10,
+        ttft_p50_s=0.1,
+        ttft_p95_s=0.2,
+        decode_tps_median=90.0,
+        decode_tps_p95_low=80.0,
+        schema_error_count=0,
+        step_repetition_count=0,
+        peak_wired_gb=24.0,
+        swap_delta_mb=swap_delta_mb,
+        panics_delta=0,
+    )
+
+
+def test_agentic_swap_noise_floor_and_abort(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    t1 = _make_dummy_task(tmp_path / "t1")
+    t1.task_id = "bugfix_reverse/t1"
+    t2 = _make_dummy_task(tmp_path / "t2")
+    t2.task_id = "bugfix_reverse/t2"
+    t3 = _make_dummy_task(tmp_path / "t3")
+    t3.task_id = "bugfix_reverse/t3"
+    deltas = iter([0.5, 12.0, 0.0])
+
+    async def fake_run_trial(_server, _spec, task, trial_idx, _cfg, _client):
+        return _dummy_trial_res(task.task_id, trial_idx, swap_delta_mb=next(deltas))
+
+    monkeypatch.setattr(ag, "run_trial", fake_run_trial)
+    logs: list[str] = []
+    ckpt = tmp_path / "results" / SPEC.id / "agentic.json"
+    cfg = ag.AgenticConfig(trials=1, swap_abort_mb=8.0)
+
+    res = asyncio.run(ag.run_agentic_suite(_FakeServer(), SPEC, [t1, t2, t3], cfg, log=logs.append, checkpoint_path=ckpt))
+    assert [r.task_id for r in res] == ["bugfix_reverse/t1", "bugfix_reverse/t2"]
+    assert any("minor swap noise 0.50 MB" in line and "continuing" in line for line in logs)
+    assert any("swap growth 12.00 MB > 8.00 MB — aborting" in line for line in logs)
+    assert len(json.loads(ckpt.read_text())) == 2
+
+
+def test_agentic_checkpoint_and_resume_skips_completed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    t1 = _make_dummy_task(tmp_path / "t1")
+    t1.task_id = "bugfix_reverse/t1"
+    t2 = _make_dummy_task(tmp_path / "t2")
+    t2.task_id = "bugfix_reverse/t2"
+    ran: list[tuple[str, int]] = []
+
+    async def fake_run_trial(_server, _spec, task, trial_idx, _cfg, _client):
+        ran.append((task.task_id, trial_idx))
+        return _dummy_trial_res(task.task_id, trial_idx)
+
+    monkeypatch.setattr(ag, "run_trial", fake_run_trial)
+    results_root = tmp_path / "results"
+    ckpt = results_root / SPEC.id / "agentic.json"
+    write_json(ckpt, [_dummy_trial_res("bugfix_reverse/t1", 0), _dummy_trial_res("bugfix_reverse/t1", 1)])
+
+    cfg = ag.AgenticConfig(trials=2, resume=True)
+    res = ag.run_agentic_track(SPEC, [t1, t2], cfg, server=_FakeServer(), results_root=results_root, log=lambda _m: None)
+    assert ran == [("bugfix_reverse/t2", 0), ("bugfix_reverse/t2", 1)]
+    assert [(r.task_id, r.trial_idx) for r in res] == [
+        ("bugfix_reverse/t1", 0),
+        ("bugfix_reverse/t1", 1),
+        ("bugfix_reverse/t2", 0),
+        ("bugfix_reverse/t2", 1),
+    ]
+    assert len(json.loads(ckpt.read_text())) == 4
+
+
+def test_parity_swap_noise_floor_warns_under_8_errors_above_8(tmp_path: Path) -> None:
+    mid = "mock-quant"
+    write_json(tmp_path / mid / "agentic.json", [
+        {"task_id": "t1", "trial_idx": 0, "reasoning_effort": "high", "total_reasoning_tokens": 50,
+         "swap_delta_mb": 0.5, "panics_delta": 0, "failure_class": "none"},
+    ])
+    rep_warn = check_parity(tmp_path, [mid])
+    assert rep_warn.ok
+    assert any(i.check == "health.swap" and i.severity == "warning" for i in rep_warn.issues)
+
+    write_json(tmp_path / mid / "agentic.json", [
+        {"task_id": "t1", "trial_idx": 0, "reasoning_effort": "high", "total_reasoning_tokens": 50,
+         "swap_delta_mb": 12.0, "panics_delta": 0, "failure_class": "none"},
+    ])
+    rep_err = check_parity(tmp_path, [mid])
+    assert not rep_err.ok
+    assert any(i.check == "health.swap" and i.severity == "error" for i in rep_err.issues)

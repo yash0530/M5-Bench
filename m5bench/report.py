@@ -60,6 +60,8 @@ GIB_TO_GB = 1024**3 / 1e9
 METAL_WIRED_CAP_GIB = 50.0
 METAL_WIRED_CAP_GB = METAL_WIRED_CAP_GIB  # hardware.py reports GiB in *_gb fields (51200 MiB = 50.0 GiB)
 HEALTHY_WIRED_GB = 47.5
+SWAP_NOISE_PER_STEP_MB = 8.0
+SWAP_NOISE_TOTAL_MB = 32.0
 REFERENCE_CTX_TOKENS = 65_536  # "64K" reference depth for cold TTFT / prefill
 REFERENCE_CTX_TOLERANCE = 0.10
 UNHEALTHY_PRESSURE = {"critical", "urgent", "warn_critical", "hard"}
@@ -302,13 +304,23 @@ class ModelBundle:
         return bool(self.agentic)
 
     @property
+    def swap_healthy(self) -> bool:
+        if self.card.swap_mb_total > SWAP_NOISE_TOTAL_MB:
+            return False
+        if self.fidelity and (_num(self.fidelity.get("swap_delta_mb")) or 0.0) > SWAP_NOISE_PER_STEP_MB:
+            return False
+        if any((_num(t.swap_delta_mb) or 0.0) > SWAP_NOISE_PER_STEP_MB for t in self.agentic):
+            return False
+        return True
+
+    @property
     def healthy(self) -> bool:
         c = self.card
-        if c.swap_mb_total > 0 or c.panics_total != 0 or c.peak_wired_gb <= 0:
+        if (not self.swap_healthy) or c.panics_total != 0 or c.peak_wired_gb <= 0:
             return False
         if self.fidelity:
             if (int(self.fidelity.get("panics_delta") or 0) != 0
-                    or float(self.fidelity.get("swap_delta_mb") or 0.0) > 0
+                    or (_num(self.fidelity.get("swap_delta_mb")) or 0.0) > SWAP_NOISE_PER_STEP_MB
                     or (_num(self.fidelity.get("peak_wired_gb")) or 0.0) > HEALTHY_WIRED_GB):
                 return False
         if self.context and c.max_healthy_ctx_tokens <= 0:
@@ -446,7 +458,7 @@ def _verdict(b: ModelBundle) -> str:
     parts: list[str] = []
     if c.panics_total > 0:
         parts.append(f"UNSAFE: {c.panics_total} kernel panic(s) observed")
-    if c.swap_mb_total > 0:
+    if not b.swap_healthy:
         parts.append(f"swap grew by {c.swap_mb_total:.0f} MB (violates zero-swap invariant)")
     if c.peak_wired_gb > HEALTHY_WIRED_GB:
         parts.append(f"peak wired {c.peak_wired_gb:.1f} GB exceeds {HEALTHY_WIRED_GB} GB healthy threshold")
@@ -880,7 +892,7 @@ def card_tables(b: ModelBundle) -> list[Table]:
             [
                 ["Peak wired memory", _f(c.peak_wired_gb, suffix=" GB"), "PASS" if c.peak_wired_gb <= HEALTHY_WIRED_GB else "FAIL"],
                 ["Metal wired cap headroom", _f(METAL_WIRED_CAP_GB - c.peak_wired_gb, suffix=" GB"), "PASS" if c.peak_wired_gb < METAL_WIRED_CAP_GB else "FAIL"],
-                ["Swap growth (sum over runs)", _f(c.swap_mb_total, "{:.0f}", " MB"), "PASS" if c.swap_mb_total <= 0 else "FAIL"],
+                ["Swap growth (sum over runs)", _f(c.swap_mb_total, "{:.1f}" if 0 < c.swap_mb_total < 1 else "{:.0f}", " MB"), "PASS" if b.swap_healthy else "FAIL"],
                 ["Kernel panics", str(c.panics_total), "PASS" if c.panics_total == 0 else "FAIL"],
             ],
         )

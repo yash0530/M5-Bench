@@ -145,7 +145,8 @@ def _agentic(spec: ModelSpec, args: argparse.Namespace) -> Any:
                         reasoning_effort=getattr(args, "reasoning_effort", None),
                         timeout_override_sec=getattr(args, "timeout_override", None),
                         max_turns_override=getattr(args, "max_turns_override", None),
-                        keep_sandboxes=getattr(args, "keep_sandboxes", False))
+                        keep_sandboxes=getattr(args, "keep_sandboxes", False),
+                        resume=getattr(args, "resume", False))
     return run_agentic_track(spec, tasks, cfg, port=args.port, results_root=args.results)
 
 
@@ -282,6 +283,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--timeout-override", type=int, default=None)
         p.add_argument("--max-turns-override", type=int, default=None)
         p.add_argument("--keep-sandboxes", action="store_true")
+        p.add_argument("--resume", action="store_true", help="resume from existing agentic.json checkpoint")
 
     p = sub.add_parser("doctor", help="probe hardware + host health")
     p.add_argument("--port", type=int, default=8099)

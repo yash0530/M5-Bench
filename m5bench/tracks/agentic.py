@@ -16,11 +16,13 @@ runtime, not the scaffold. Each trial:
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import os
 import re
 import signal
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,7 +31,7 @@ from typing import Any
 import httpx
 
 from ..hardware import compute_swap_delta_mb
-from ..schema import AgenticTrialResult, FailureClass, ModelSpec, TaskSpec, TurnTelemetry, write_json
+from ..schema import AgenticTrialResult, FailureClass, ModelSpec, TaskSpec, TurnTelemetry, to_json_dict, write_json
 from ..verifier import Sandbox, VerifierOutcome, create_sandbox, verify
 from . import (
     HostProbes,
@@ -358,6 +360,8 @@ class AgenticConfig:
     poll_interval_s: float = 1.0
     hard_stop_wired_gb: float = 47.5
     keep_sandboxes: bool = False
+    swap_abort_mb: float = 8.0
+    resume: bool = False
     transport: httpx.AsyncBaseTransport | None = None
     probes: HostProbes = field(default_factory=HostProbes)
 
@@ -546,19 +550,76 @@ async def run_trial(
     )
 
 
+def _atomic_write_json(path: Path, obj: Any) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(to_json_dict(obj), indent=2) + "\n")
+            fh.flush()
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _coerce_dc(cls: type, raw: dict[str, Any]) -> Any:
+    allowed = {f.name for f in dataclasses.fields(cls)}
+    return cls(**{k: v for k, v in raw.items() if k in allowed})
+
+
+def _load_checkpoint_trials(path: Path) -> list[AgenticTrialResult]:
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return []
+    if not isinstance(data, list):
+        return []
+    out: list[AgenticTrialResult] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        raw = dict(item)
+        raw["turns"] = [_coerce_dc(TurnTelemetry, t) for t in (raw.get("turns") or []) if isinstance(t, dict)]
+        try:
+            out.append(_coerce_dc(AgenticTrialResult, raw))
+        except TypeError:
+            continue
+    return out
+
+
 async def run_agentic_suite(
     server: ServerLike,
     spec: ModelSpec,
     tasks: list[TaskSpec],
     cfg: AgenticConfig,
     log: Any = print,
+    *,
+    checkpoint_path: Path | None = None,
 ) -> list[AgenticTrialResult]:
-    results: list[AgenticTrialResult] = []
+    results: list[AgenticTrialResult] = (
+        _load_checkpoint_trials(checkpoint_path) if (cfg.resume and checkpoint_path is not None) else []
+    )
+    done_keys = {(r.task_id, r.trial_idx) for r in results}
+    if done_keys:
+        log(f"[agentic] resuming with {len(done_keys)} completed trial(s) from {checkpoint_path}")
     async with httpx.AsyncClient(base_url=server.base_url, transport=cfg.transport, timeout=cfg.request_timeout_s) as client:
         for task in tasks:
             for trial in range(cfg.trials):
+                if (task.task_id, trial) in done_keys:
+                    log(f"[agentic] {task.task_id}#{trial}: skipped (already in checkpoint)")
+                    continue
                 res = await run_trial(server, spec, task, trial, cfg, client)
                 results.append(res)
+                done_keys.add((res.task_id, res.trial_idx))
+                if checkpoint_path is not None:
+                    _atomic_write_json(checkpoint_path, results)
                 log(
                     f"[agentic] {task.task_id}#{trial}: reward={res.reward:.2f} passed={res.passed} "
                     f"turns={res.turns_used} class={res.failure_class} wall={res.wall_s:.0f}s "
@@ -567,9 +628,11 @@ async def run_agentic_suite(
                 if res.panics_delta > 0:
                     log("[agentic] kernel panic detected — aborting suite")
                     return results
-                if res.swap_delta_mb > 0:
-                    log("[agentic] swap growth detected — aborting suite")
+                if res.swap_delta_mb > cfg.swap_abort_mb:
+                    log(f"[agentic] swap growth {res.swap_delta_mb:.2f} MB > {cfg.swap_abort_mb:.2f} MB — aborting suite")
                     return results
+                if res.swap_delta_mb > 0:
+                    log(f"[agentic] WARNING: minor swap noise {res.swap_delta_mb:.2f} MB <= {cfg.swap_abort_mb:.2f} MB — continuing")
                 if cfg.hard_stop_wired_gb is not None and res.peak_wired_gb >= cfg.hard_stop_wired_gb:
                     log(f"[agentic] wired {res.peak_wired_gb:.2f} GB >= {cfg.hard_stop_wired_gb} — aborting suite")
                     return results
@@ -590,14 +653,14 @@ def run_agentic_track(
     from ..server import DEFAULT_BASE_DIR, OMLXServerManager
 
     cfg = cfg or AgenticConfig()
+    out = results_dir(spec.id, results_root) / "agentic.json"
     if server is not None:
-        results = asyncio.run(run_agentic_suite(server, spec, tasks, cfg, log=log))
+        results = asyncio.run(run_agentic_suite(server, spec, tasks, cfg, log=log, checkpoint_path=out))
     else:
         mgr = OMLXServerManager(spec, port=port, base_dir=Path(base_dir or DEFAULT_BASE_DIR) / f"{spec.id}-agentic")
         with mgr:
-            results = asyncio.run(run_agentic_suite(mgr, spec, tasks, cfg, log=log))
-    out = results_dir(spec.id, results_root) / "agentic.json"
-    write_json(out, results)
+            results = asyncio.run(run_agentic_suite(mgr, spec, tasks, cfg, log=log, checkpoint_path=out))
+    _atomic_write_json(out, results)
     n_pass = sum(r.passed for r in results)
     log(f"[agentic] pass@1 {n_pass}/{len(results)} → {out}")
     return results

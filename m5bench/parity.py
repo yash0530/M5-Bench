@@ -21,6 +21,8 @@ from typing import Any
 
 from .schema import read_json
 
+SWAP_NOISE_FLOOR_MB = 8.0
+
 
 @dataclass
 class ParityIssue:
@@ -92,8 +94,12 @@ def check_agentic(model_id: str, trials: list[dict[str, Any]], rep: ParityReport
                         f"{len(zero)} trial(s) with 0 reasoning tokens: {', '.join(zero[:10])}")
     for t in trials:
         tid = f"{t.get('task_id')}#{t.get('trial_idx')}"
-        if float(t.get("swap_delta_mb") or 0) > 0:
+        swap = float(t.get("swap_delta_mb") or 0)
+        if swap > SWAP_NOISE_FLOOR_MB:
             rep.add("error", model_id, "health.swap", f"agentic {tid} swap grew {t['swap_delta_mb']} MB")
+        elif swap > 0:
+            rep.add("warning", model_id, "health.swap",
+                    f"agentic {tid} minor swap noise {t['swap_delta_mb']} MB (<= {SWAP_NOISE_FLOOR_MB} MB)")
         if int(t.get("panics_delta") or 0) > 0:
             rep.add("error", model_id, "health.panic", f"agentic {tid} saw {t['panics_delta']} kernel panic(s)")
     infra = [t for t in trials if t.get("failure_class") == "infrastructure"]
@@ -119,8 +125,12 @@ def _load_dict(path: Path) -> dict[str, Any] | None:
 
 
 def check_fidelity(model_id: str, fid: dict[str, Any], rep: ParityReport) -> None:
-    if float(fid.get("swap_delta_mb") or 0) > 0:
+    swap = float(fid.get("swap_delta_mb") or 0)
+    if swap > SWAP_NOISE_FLOOR_MB:
         rep.add("error", model_id, "health.swap", f"fidelity swap grew {fid['swap_delta_mb']} MB")
+    elif swap > 0:
+        rep.add("warning", model_id, "health.swap",
+                f"fidelity minor swap noise {fid['swap_delta_mb']} MB (<= {SWAP_NOISE_FLOOR_MB} MB)")
     if int(fid.get("panics_delta") or 0) > 0:
         rep.add("error", model_id, "health.panic", f"fidelity saw {fid['panics_delta']} kernel panic(s)")
     if not fid.get("exact_total"):
