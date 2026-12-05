@@ -12,15 +12,20 @@ ALL_TASKS = discover_tasks(TASKS_ROOT)
 
 
 def test_task_inventory_count() -> None:
-    """Ensure all 20 benchmark tasks (5 categories x 4) are complete and discoverable."""
-    assert len(ALL_TASKS) == 20
+    """Ensure all 40 benchmark tasks (10 categories x 4) are complete and discoverable."""
+    assert len(ALL_TASKS) == 40
     categories = {}
     for t in ALL_TASKS:
         categories[t.category] = categories.get(t.category, 0) + 1
     assert categories == {
+        "algo_precision": 4,
         "bugfix_reverse": 4,
+        "concurrency_races": 4,
         "long_context_debug": 4,
+        "multi_hop_synthesis": 4,
         "patch_scope": 4,
+        "security_hardening": 4,
+        "spec_synthesis": 4,
         "terminal_ops": 4,
         "tool_restraint": 4,
     }

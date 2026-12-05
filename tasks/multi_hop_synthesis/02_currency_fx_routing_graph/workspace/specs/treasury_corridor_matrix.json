@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0",
+  "treasury_desk": "EMEA-APAC-NA-SETTLEMENT",
+  "corridor_policies": {
+    "USD->EUR": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "50000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "FEDWIRE (21:00Z) vs TARGET2 (16:30Z); effective same-day cutoff 16:30Z"
+    },
+    "EUR->USD": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "50000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "Inverted EUR/USD market convention when quoting EUR->USD from USD/EUR feed"
+    },
+    "USD->JPY": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "40000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "BOJ_NET 06:00Z cutoff constrains same-day T+0 execution"
+    },
+    "JPY->USD": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "40000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "Inverted USD/JPY quote requires 1/(mid*(1+s)) spread inversion"
+    },
+    "EUR->JPY": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "35000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "Zero minor digits on JPY; per-hop ROUND_HALF_EVEN applied after EUR fee deduction"
+    },
+    "EUR->GBP": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "30000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "TARGET2 (16:30Z) and CHAPS (16:55Z) share 16:30Z effective cutoff"
+    },
+    "GBP->JPY": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "25000000",
+      "preferred_settlement": "BILATERAL_RTGS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "Standard T+1 value date lag advances common CHAPS/BOJ_NET business days"
+    },
+    "BHD->USD": {
+      "cls_eligible": false,
+      "max_single_ticket_usd": "10000000",
+      "preferred_settlement": "BILATERAL_RTGS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "BHD_RTGS Sun-Thu vs FEDWIRE Mon-Fri; only Mon-Thu overlap on non-holidays"
+    },
+    "BHD->KWD": {
+      "cls_eligible": false,
+      "max_single_ticket_usd": "8000000",
+      "preferred_settlement": "GCC_RTGS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "Both rails observe Fri-Sat weekend; 3 minor digits (fils)"
+    },
+    "KWD->USD": {
+      "cls_eligible": false,
+      "max_single_ticket_usd": "10000000",
+      "preferred_settlement": "BILATERAL_RTGS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "KWD_RTGS 11:00Z cutoff; 3 minor digits"
+    },
+    "USD->CHF": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "30000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "SIC 16:00Z cutoff"
+    },
+    "CHF->EUR": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "30000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "SIC 16:00Z vs TARGET2 16:30Z"
+    },
+    "USD->SGD": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "25000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "MEPS 10:30Z cutoff"
+    },
+    "SGD->JPY": {
+      "cls_eligible": true,
+      "max_single_ticket_usd": "25000000",
+      "preferred_settlement": "PVP_CLS",
+      "requires_dual_rail_cutoff": true,
+      "notes": "BOJ_NET 06:00Z vs MEPS 10:30Z"
+    }
+  }
+}

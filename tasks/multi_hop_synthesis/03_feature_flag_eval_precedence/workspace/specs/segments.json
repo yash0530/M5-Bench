@@ -1,0 +1,134 @@
+{
+  "schema_version": "1.0",
+  "segments": {
+    "sanctioned-orgs": {
+      "segment_id": "sanctioned-orgs",
+      "included_ids": ["org-blocked-1", "usr-embargo-9"],
+      "excluded_ids": [],
+      "include_segments": [],
+      "exclude_segments": [],
+      "include_mode": "ANY",
+      "rules": [
+        {
+          "rule_id": "embargo-country",
+          "predicates": [
+            {"op": "in_list", "attribute": "country", "value": ["XX", "YY"]}
+          ]
+        }
+      ]
+    },
+    "enterprise-tier": {
+      "segment_id": "enterprise-tier",
+      "included_ids": ["usr-vip-1"],
+      "excluded_ids": ["usr-suspended-1"],
+      "include_segments": [],
+      "exclude_segments": ["sanctioned-orgs"],
+      "include_mode": "ANY",
+      "rules": [
+        {
+          "rule_id": "plan-enterprise",
+          "predicates": [
+            {"op": "in_list", "attribute": "plan", "value": ["enterprise", "strategic"]}
+          ]
+        }
+      ]
+    },
+    "us-eu-regions": {
+      "segment_id": "us-eu-regions",
+      "included_ids": [],
+      "excluded_ids": [],
+      "include_segments": [],
+      "exclude_segments": [],
+      "include_mode": "ANY",
+      "rules": [
+        {
+          "rule_id": "allowed-geo",
+          "predicates": [
+            {"op": "in_list", "attribute": "country", "value": ["US", "CA", "DE", "FR", "GB"]}
+          ]
+        }
+      ]
+    },
+    "apac-tenants": {
+      "segment_id": "apac-tenants",
+      "included_ids": [],
+      "excluded_ids": ["usr-suspended-1"],
+      "include_segments": [],
+      "exclude_segments": ["sanctioned-orgs"],
+      "include_mode": "ANY",
+      "rules": [
+        {
+          "rule_id": "apac-geo",
+          "predicates": [
+            {"op": "in_list", "attribute": "country", "value": ["JP", "SG", "AU", "KR"]}
+          ]
+        }
+      ]
+    },
+    "beta-enterprise": {
+      "segment_id": "beta-enterprise",
+      "included_ids": ["usr-beta-override"],
+      "excluded_ids": [],
+      "include_segments": ["enterprise-tier", "us-eu-regions"],
+      "exclude_segments": ["sanctioned-orgs"],
+      "include_mode": "ALL",
+      "rules": [
+        {
+          "rule_id": "modern-sdk",
+          "predicates": [
+            {"op": "semver_gte", "attribute": "app_version", "value": "2.10.0"}
+          ]
+        }
+      ]
+    },
+    "canary-mobile": {
+      "segment_id": "canary-mobile",
+      "included_ids": [],
+      "excluded_ids": [],
+      "include_segments": ["us-eu-regions"],
+      "exclude_segments": ["sanctioned-orgs"],
+      "include_mode": "ANY",
+      "rules": [
+        {
+          "rule_id": "ios-android-canary",
+          "predicates": [
+            {"op": "in_list", "attribute": "platform", "value": ["ios", "android"]},
+            {"op": "semver_gte", "attribute": "app_version", "value": "3.2.0"}
+          ]
+        }
+      ]
+    },
+    "regulated-finance": {
+      "segment_id": "regulated-finance",
+      "included_ids": [],
+      "excluded_ids": [],
+      "include_segments": ["enterprise-tier"],
+      "exclude_segments": ["sanctioned-orgs"],
+      "include_mode": "ALL",
+      "rules": [
+        {
+          "rule_id": "industry-fin",
+          "predicates": [
+            {"op": "in_list", "attribute": "industry", "value": ["banking", "fintech", "insurance"]}
+          ]
+        }
+      ]
+    },
+    "internal-dogfood": {
+      "segment_id": "internal-dogfood",
+      "included_ids": ["usr-qa-1"],
+      "excluded_ids": [],
+      "include_segments": [],
+      "exclude_segments": ["sanctioned-orgs"],
+      "include_mode": "ANY",
+      "rules": [
+        {
+          "rule_id": "corp-email",
+          "predicates": [
+            {"op": "regex_match", "attribute": "email", "value": "@prismflag\\.internal$"}
+          ]
+        }
+      ]
+    }
+  }
+}

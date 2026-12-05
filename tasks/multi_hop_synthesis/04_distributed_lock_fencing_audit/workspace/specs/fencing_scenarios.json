@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "scenarios": [
+    {
+      "scenario_id": "split-brain-skew-boundary",
+      "lock_key": "shard-payments-01",
+      "ttl_ms": 5000,
+      "skew_offset_ms": 500,
+      "cooldown_ms": 1000,
+      "expected_first_token": 1,
+      "expected_second_token": 2,
+      "description": "Holder halts writes at expires_at - max_clock_skew_ms; coordinator waits full cooldown"
+    },
+    {
+      "scenario_id": "crash-after-release-monotonicity",
+      "lock_key": "shard-ledger-02",
+      "ttl_ms": 4000,
+      "operations": ["acquire:w1", "write:k1", "release:w1", "crash_recover", "acquire:w2"],
+      "expected_post_crash_token": 2,
+      "expected_post_crash_epoch": 2,
+      "description": "Token monotonicity survives clean release followed by coordinator restart"
+    },
+    {
+      "scenario_id": "multi-key-watermark-zombie-fence",
+      "lock_key": "shard-inventory-03",
+      "ttl_ms": 2000,
+      "operations": ["acquire:w1:t1", "write:k_a:t1", "expire_cooldown", "acquire:w2:t2", "write:k_b:t2", "zombie_write:k_c:t1"],
+      "expected_zombie_error": "StaleTokenError",
+      "description": "Per-lock high_watermark rejects zombie token=1 even on untouched key_c"
+    },
+    {
+      "scenario_id": "uncommitted-intent-discarded-on-recovery",
+      "lock_key": "shard-orders-04",
+      "ttl_ms": 5000,
+      "operations": ["acquire:w1:t1", "barrier:t1", "storage_intent:k_tmp:t1", "crash_recover"],
+      "expected_recovered_watermark": 1,
+      "expected_key_absent": "k_tmp",
+      "description": "STORAGE_BARRIER advances watermark while STORAGE_INTENT is discarded"
+    },
+    {
+      "scenario_id": "atomic-batch-cas-rollback",
+      "lock_key": "shard-billing-05",
+      "ttl_ms": 5000,
+      "operations": ["acquire:w1:t1", "put:k1:v1", "batch:[put:k1:v2, cas:k2:expected=99]"],
+      "expected_error": "CasConflictError",
+      "expected_k1_value": "v1",
+      "description": "Failed batch CAS rolls back earlier PUT in the same batch"
+    }
+  ]
+}

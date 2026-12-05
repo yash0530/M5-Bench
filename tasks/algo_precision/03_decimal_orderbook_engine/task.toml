@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "algo_precision/03_decimal_orderbook_engine"
+category = "algo_precision"
+difficulty = "hard"
+tags = ["python", "orderbook", "matching-engine", "decimal", "fixed-point", "fifo", "time-in-force"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md"]

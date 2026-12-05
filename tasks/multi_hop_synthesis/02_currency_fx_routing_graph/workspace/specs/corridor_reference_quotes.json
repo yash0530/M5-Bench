@@ -1,0 +1,306 @@
+{
+  "schema_version": "1.0",
+  "snapshot_id": "fx-book-2026-06-15T05:00Z",
+  "quotes": [
+    {
+      "quote_id": "q-usd-eur-cls",
+      "source_ccy": "USD",
+      "dest_ccy": "EUR",
+      "mid_rate": "0.92165899",
+      "is_inverted": false,
+      "max_notional_minor": 500000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-eur-small-deep",
+      "source_ccy": "USD",
+      "dest_ccy": "EUR",
+      "mid_rate": "0.92050000",
+      "is_inverted": false,
+      "max_notional_minor": 2000000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-eur-usd-inv",
+      "source_ccy": "EUR",
+      "dest_ccy": "USD",
+      "mid_rate": "0.92165899",
+      "is_inverted": true,
+      "max_notional_minor": 500000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-jpy-direct",
+      "source_ccy": "USD",
+      "dest_ccy": "JPY",
+      "mid_rate": "149.85",
+      "is_inverted": false,
+      "max_notional_minor": 200000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-jpy-t1-block",
+      "source_ccy": "USD",
+      "dest_ccy": "JPY",
+      "mid_rate": "150.05",
+      "is_inverted": false,
+      "max_notional_minor": 1000000000,
+      "settlement_lag_days": 1,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-jpy-usd-inv",
+      "source_ccy": "JPY",
+      "dest_ccy": "USD",
+      "mid_rate": "149.85",
+      "is_inverted": true,
+      "max_notional_minor": 3000000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-eur-jpy-cls",
+      "source_ccy": "EUR",
+      "dest_ccy": "JPY",
+      "mid_rate": "162.80",
+      "is_inverted": false,
+      "max_notional_minor": 300000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-jpy-eur-inv",
+      "source_ccy": "JPY",
+      "dest_ccy": "EUR",
+      "mid_rate": "162.80",
+      "is_inverted": true,
+      "max_notional_minor": 3000000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-eur-gbp-cls",
+      "source_ccy": "EUR",
+      "dest_ccy": "GBP",
+      "mid_rate": "0.8543",
+      "is_inverted": false,
+      "max_notional_minor": 250000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-gbp-eur-inv",
+      "source_ccy": "GBP",
+      "dest_ccy": "EUR",
+      "mid_rate": "0.8543",
+      "is_inverted": true,
+      "max_notional_minor": 250000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-gbp-jpy-t1",
+      "source_ccy": "GBP",
+      "dest_ccy": "JPY",
+      "mid_rate": "190.65",
+      "is_inverted": false,
+      "max_notional_minor": 150000000,
+      "settlement_lag_days": 1,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-gbp-inv",
+      "source_ccy": "USD",
+      "dest_ccy": "GBP",
+      "mid_rate": "1.2700",
+      "is_inverted": true,
+      "max_notional_minor": 400000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-gbp-usd-dir",
+      "source_ccy": "GBP",
+      "dest_ccy": "USD",
+      "mid_rate": "1.2700",
+      "is_inverted": false,
+      "max_notional_minor": 400000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-chf-dir",
+      "source_ccy": "USD",
+      "dest_ccy": "CHF",
+      "mid_rate": "0.8925",
+      "is_inverted": false,
+      "max_notional_minor": 300000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-chf-usd-inv",
+      "source_ccy": "CHF",
+      "dest_ccy": "USD",
+      "mid_rate": "0.8925",
+      "is_inverted": true,
+      "max_notional_minor": 300000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-chf-eur-inv",
+      "source_ccy": "CHF",
+      "dest_ccy": "EUR",
+      "mid_rate": "0.9685",
+      "is_inverted": true,
+      "max_notional_minor": 200000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-eur-chf-dir",
+      "source_ccy": "EUR",
+      "dest_ccy": "CHF",
+      "mid_rate": "0.9685",
+      "is_inverted": false,
+      "max_notional_minor": 200000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-chf-jpy-dir",
+      "source_ccy": "CHF",
+      "dest_ccy": "JPY",
+      "mid_rate": "167.90",
+      "is_inverted": false,
+      "max_notional_minor": 200000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-bhd-inv",
+      "source_ccy": "USD",
+      "dest_ccy": "BHD",
+      "mid_rate": "2.6525",
+      "is_inverted": true,
+      "max_notional_minor": 100000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-bhd-usd-dir",
+      "source_ccy": "BHD",
+      "dest_ccy": "USD",
+      "mid_rate": "2.6525",
+      "is_inverted": false,
+      "max_notional_minor": 50000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-bhd-kwd-dir",
+      "source_ccy": "BHD",
+      "dest_ccy": "KWD",
+      "mid_rate": "0.8149",
+      "is_inverted": false,
+      "max_notional_minor": 30000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-kwd-bhd-inv",
+      "source_ccy": "KWD",
+      "dest_ccy": "BHD",
+      "mid_rate": "0.8149",
+      "is_inverted": true,
+      "max_notional_minor": 30000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-kwd-usd-dir",
+      "source_ccy": "KWD",
+      "dest_ccy": "USD",
+      "mid_rate": "3.2550",
+      "is_inverted": false,
+      "max_notional_minor": 40000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-kwd-inv",
+      "source_ccy": "USD",
+      "dest_ccy": "KWD",
+      "mid_rate": "3.2550",
+      "is_inverted": true,
+      "max_notional_minor": 100000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-usd-sgd-dir",
+      "source_ccy": "USD",
+      "dest_ccy": "SGD",
+      "mid_rate": "1.3422",
+      "is_inverted": false,
+      "max_notional_minor": 250000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-sgd-usd-inv",
+      "source_ccy": "SGD",
+      "dest_ccy": "USD",
+      "mid_rate": "1.3422",
+      "is_inverted": true,
+      "max_notional_minor": 250000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-sgd-jpy-dir",
+      "source_ccy": "SGD",
+      "dest_ccy": "JPY",
+      "mid_rate": "111.75",
+      "is_inverted": false,
+      "max_notional_minor": 250000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-sgd-eur-inv",
+      "source_ccy": "SGD",
+      "dest_ccy": "EUR",
+      "mid_rate": "1.4565",
+      "is_inverted": true,
+      "max_notional_minor": 200000000,
+      "settlement_lag_days": 0,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-bhd-eur-dir",
+      "source_ccy": "BHD",
+      "dest_ccy": "EUR",
+      "mid_rate": "2.4447",
+      "is_inverted": false,
+      "max_notional_minor": 40000000,
+      "settlement_lag_days": 1,
+      "valid_until_utc": 1781528400
+    },
+    {
+      "quote_id": "q-kwd-gbp-dir",
+      "source_ccy": "KWD",
+      "dest_ccy": "GBP",
+      "mid_rate": "2.5630",
+      "is_inverted": false,
+      "max_notional_minor": 30000000,
+      "settlement_lag_days": 1,
+      "valid_until_utc": 1781528400
+    }
+  ]
+}

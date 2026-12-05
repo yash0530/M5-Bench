@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "security_hardening/02_archive_zipslip_extractor"
+category = "security_hardening"
+difficulty = "hard"
+tags = ["python", "security", "zip-slip", "symlink", "zip-bomb", "path-traversal"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md"]

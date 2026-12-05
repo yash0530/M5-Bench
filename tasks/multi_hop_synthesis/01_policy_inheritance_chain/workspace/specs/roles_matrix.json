@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "default_max_role_depth": 16,
+  "roles": {
+    "viewer-base": {
+      "parents": [],
+      "default_scope_prefix": null,
+      "description": "Base read-only role across non-sensitive resources"
+    },
+    "analytics-reader": {
+      "parents": ["viewer-base"],
+      "default_scope_prefix": "s3:111122223333:us-east-1:analytics/",
+      "description": "Read access scoped to analytics bucket prefix"
+    },
+    "finance-analyst": {
+      "parents": ["analytics-reader"],
+      "default_scope_prefix": null,
+      "description": "Finance analyst inheriting analytics-reader"
+    },
+    "kms-operator": {
+      "parents": ["viewer-base"],
+      "default_scope_prefix": "kms:111122223333:**",
+      "description": "KMS operational role"
+    },
+    "platform-admin": {
+      "parents": ["finance-analyst", "kms-operator"],
+      "default_scope_prefix": null,
+      "description": "Platform admin uniting finance and KMS inheritance paths"
+    },
+    "security-auditor": {
+      "parents": ["viewer-base"],
+      "default_scope_prefix": null,
+      "description": "Cross-account read-only compliance auditor"
+    }
+  }
+}

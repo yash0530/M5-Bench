@@ -111,6 +111,24 @@ def check_envelope(model_id: str, track: str, points: list[dict[str, Any]], rep:
             rep.add("warning", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB (envelope boundary)")
 
 
+def _load_dict(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    data = read_json(path)
+    return data if isinstance(data, dict) else None
+
+
+def check_fidelity(model_id: str, fid: dict[str, Any], rep: ParityReport) -> None:
+    if float(fid.get("swap_delta_mb") or 0) > 0:
+        rep.add("error", model_id, "health.swap", f"fidelity swap grew {fid['swap_delta_mb']} MB")
+    if int(fid.get("panics_delta") or 0) > 0:
+        rep.add("error", model_id, "health.panic", f"fidelity saw {fid['panics_delta']} kernel panic(s)")
+    if not fid.get("exact_total"):
+        rep.add("error", model_id, "fidelity.empty", "fidelity.json has exact_total=0")
+    if not fid.get("has_logprobs"):
+        rep.add("warning", model_id, "fidelity.logprobs", "logit probes missing top_logprobs; KL divergence cannot be computed")
+
+
 def _trial_keys(trials: list[dict[str, Any]]) -> set[tuple[str, int]]:
     return {(str(t.get("task_id")), int(t.get("trial_idx") or 0)) for t in trials}
 
@@ -126,6 +144,7 @@ def check_parity(results_root: Path | str = "results", model_ids: list[str] | No
         return rep
 
     agentic: dict[str, list[dict[str, Any]]] = {}
+    fidelity: dict[str, dict[str, Any]] = {}
     for mid in model_ids:
         d = root / mid
         a = _load(d / "agentic.json")
@@ -134,12 +153,27 @@ def check_parity(results_root: Path | str = "results", model_ids: list[str] | No
         else:
             agentic[mid] = a
             check_agentic(mid, a, rep)
+        fid = _load_dict(d / "fidelity.json")
+        if fid is not None:
+            fidelity[mid] = fid
+            check_fidelity(mid, fid, rep)
         for track in ("concurrency", "context"):
             pts = _load(d / f"{track}.json")
             if pts is None:
                 rep.add("warning", mid, f"{track}.missing", f"{track}.json not found")
             else:
                 check_envelope(mid, track, pts, rep)
+
+    if len(fidelity) > 1:
+        f_ref = sorted(fidelity)[0]
+        ref_pids = {str(p.get("prompt_id")) for p in fidelity[f_ref].get("prompts", [])}
+        for mid, fid in fidelity.items():
+            if mid == f_ref:
+                continue
+            pids = {str(p.get("prompt_id")) for p in fid.get("prompts", [])}
+            if pids != ref_pids:
+                rep.add("error", mid, "fidelity.mismatch",
+                        f"{len(pids)} prompts vs {len(ref_pids)} in {f_ref}")
 
     if len(agentic) > 1:
         ref_id = sorted(agentic)[0]

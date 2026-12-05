@@ -319,6 +319,8 @@ def classify_failure(
         return "infrastructure", "verifier did not run"
     if outcome.timed_out:
         return "execution", "verifier timed out (solution hangs or is too slow)"
+    if agent_status == "length_loop":
+        return "coherence", "repeatedly exhausted per-turn token limit without emitting tool calls or answer"
     if agent_status in ("max_turns", "timeout"):
         extra = f"; {step_repetitions} repeated steps" if step_repetitions else ""
         return "execution", f"agent exhausted its {agent_status.replace('_', ' ')} budget{extra}"
@@ -347,8 +349,10 @@ class AgenticConfig:
     trials: int = 1
     reasoning_effort: str | None = None  # None → spec.reasoning_effort
     preserve_thinking: bool | None = None
-    max_tokens_per_turn: int = 16_384
+    max_tokens_per_turn: int = 24_576
     max_turns: int | None = None  # None → task.max_turns
+    timeout_override_sec: int | None = None
+    max_turns_override: int | None = None
     request_retries: int = 1
     request_timeout_s: float = 1800.0
     poll_interval_s: float = 1.0
@@ -396,16 +400,19 @@ async def run_trial(
 ) -> AgenticTrialResult:
     effort = cfg.reasoning_effort or spec.reasoning_effort
     preserve = spec.preserve_thinking if cfg.preserve_thinking is None else cfg.preserve_thinking
-    max_turns = cfg.max_turns or task.max_turns
+    max_turns = cfg.max_turns_override or cfg.max_turns or task.max_turns
+    task_timeout = cfg.timeout_override_sec or task.agent_timeout_sec
     sb = await asyncio.to_thread(create_sandbox, task, cfg.keep_sandboxes)
     t_start = time.monotonic()
-    deadline = t_start + task.agent_timeout_sec
+    deadline = t_start + task_timeout
     tools = ToolExecutor(sb, deadline)
     messages = build_initial_messages(task)
     turns: list[TurnTelemetry] = []
     schema_errors = 0
     total_tool_calls = 0
     step_reps = 0
+    length_truncations = 0
+    consecutive_length = 0
     prev_sig: tuple[str, ...] | None = None
     agent_status = "max_turns"
     infra_error = ""
@@ -456,8 +463,23 @@ async def run_trial(
                 turns.append(_turn_telemetry(turn_idx, r, turn_schema_errors, retried))
 
                 if not r.tool_calls:
+                    if r.finish_reason == "length":
+                        length_truncations += 1
+                        consecutive_length += 1
+                        if consecutive_length >= 3:
+                            agent_status = "length_loop"
+                            break
+                        messages.append({
+                            "role": "user",
+                            "content": (
+                                "Your previous response reached the per-turn token limit before emitting a tool call "
+                                "or final answer. Summarize your next step concisely and emit your next tool call or final answer now."
+                            ),
+                        })
+                        continue
                     agent_status = "finished"
                     break
+                consecutive_length = 0
                 sig = tuple(sigs)
                 if sig == prev_sig:
                     step_reps += 1
@@ -486,7 +508,7 @@ async def run_trial(
     decodes = [t.decode_tps for t in turns if t.decode_tps]
     report = outcome.report_dict() if outcome else {}
     report.update(agent_status=agent_status, agent_version=AGENT_VERSION, agent_wall_s=round(agent_wall, 2),
-                  tool_calls=total_tool_calls)
+                  tool_calls=total_tool_calls, length_truncations=length_truncations)
     return AgenticTrialResult(
         model_id=spec.id,
         task_id=task.task_id,

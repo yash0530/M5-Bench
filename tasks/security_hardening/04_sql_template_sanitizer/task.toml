@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "security_hardening/04_sql_template_sanitizer"
+category = "security_hardening"
+difficulty = "hard"
+tags = ["python", "security", "sqlite3", "sql-injection", "json-path", "like-escaping"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md"]

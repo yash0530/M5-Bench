@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "currencies": {
+    "USD": {
+      "minor_digits": 2,
+      "clearing_rail": "FEDWIRE",
+      "weekend_days": [6, 7],
+      "cutoff_utc": "21:00",
+      "usd_per_unit": "1.0"
+    },
+    "EUR": {
+      "minor_digits": 2,
+      "clearing_rail": "TARGET2",
+      "weekend_days": [6, 7],
+      "cutoff_utc": "16:30",
+      "usd_per_unit": "1.0850"
+    },
+    "GBP": {
+      "minor_digits": 2,
+      "clearing_rail": "CHAPS",
+      "weekend_days": [6, 7],
+      "cutoff_utc": "16:55",
+      "usd_per_unit": "1.2700"
+    },
+    "JPY": {
+      "minor_digits": 0,
+      "clearing_rail": "BOJ_NET",
+      "weekend_days": [6, 7],
+      "cutoff_utc": "06:00",
+      "usd_per_unit": "0.00666667"
+    },
+    "CHF": {
+      "minor_digits": 2,
+      "clearing_rail": "SIC",
+      "weekend_days": [6, 7],
+      "cutoff_utc": "16:00",
+      "usd_per_unit": "1.1200"
+    },
+    "BHD": {
+      "minor_digits": 3,
+      "clearing_rail": "BHD_RTGS",
+      "weekend_days": [5, 6],
+      "cutoff_utc": "11:30",
+      "usd_per_unit": "2.6525"
+    },
+    "KWD": {
+      "minor_digits": 3,
+      "clearing_rail": "KWD_RTGS",
+      "weekend_days": [5, 6],
+      "cutoff_utc": "11:00",
+      "usd_per_unit": "3.2550"
+    },
+    "SGD": {
+      "minor_digits": 2,
+      "clearing_rail": "MEPS",
+      "weekend_days": [6, 7],
+      "cutoff_utc": "10:30",
+      "usd_per_unit": "0.7450"
+    }
+  }
+}

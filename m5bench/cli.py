@@ -143,8 +143,17 @@ def _agentic(spec: ModelSpec, args: argparse.Namespace) -> Any:
         raise SystemExit(f"no complete tasks found under {args.tasks}")
     cfg = AgenticConfig(trials=getattr(args, "trials", 1) or 1,
                         reasoning_effort=getattr(args, "reasoning_effort", None),
+                        timeout_override_sec=getattr(args, "timeout_override", None),
+                        max_turns_override=getattr(args, "max_turns_override", None),
                         keep_sandboxes=getattr(args, "keep_sandboxes", False))
     return run_agentic_track(spec, tasks, cfg, port=args.port, results_root=args.results)
+
+
+def _fidelity(spec: ModelSpec, args: argparse.Namespace) -> Any:
+    from .tracks.fidelity import FidelityConfig, run_fidelity_track
+
+    cfg = FidelityConfig(reasoning_effort=getattr(args, "reasoning_effort", None) or "high")
+    return run_fidelity_track(spec, cfg, port=args.port, results_root=args.results)
 
 
 def cmd_concurrency(args: argparse.Namespace) -> int:
@@ -165,8 +174,14 @@ def cmd_agentic(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fidelity(args: argparse.Namespace) -> int:
+    _preflight()
+    _fidelity(resolve_model(args.model), args)
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
-    """Full serialized pipeline: per model → concurrency → context → agentic."""
+    """Full serialized pipeline: per model → concurrency → context → fidelity → agentic."""
     from .hardware import probe_hardware
     from .schema import write_json
 
@@ -176,7 +191,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for m in args.model:
         spec = resolve_model(m)
         print(f"=== {spec.id} ===")
-        for name, fn in (("concurrency", _concurrency), ("context", _context), ("agentic", _agentic)):
+        for name, fn in (("concurrency", _concurrency), ("context", _context), ("fidelity", _fidelity), ("agentic", _agentic)):
             if name in skip:
                 continue
             _preflight(baseline)  # any new panic aborts the whole pipeline
@@ -264,6 +279,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--tasks", default="tasks")
         p.add_argument("--task-ids")
         p.add_argument("--trials", type=int, default=1)
+        p.add_argument("--timeout-override", type=int, default=None)
+        p.add_argument("--max-turns-override", type=int, default=None)
         p.add_argument("--keep-sandboxes", action="store_true")
 
     p = sub.add_parser("doctor", help="probe hardware + host health")
@@ -288,6 +305,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reasoning-effort")
     common(p)
     agent_opts(p)
+
+    p = sub.add_parser("fidelity", help="Track Q: deterministic exact-match & KL divergence")
+    p.add_argument("--model", required=True)
+    p.add_argument("--reasoning-effort", default="high")
+    common(p)
 
     p = sub.add_parser("run", help="full serialized pipeline for one or more models")
     p.add_argument("--model", required=True, action="append", help="repeatable")
@@ -321,6 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         "doctor": cmd_doctor,
         "concurrency": cmd_concurrency,
         "context": cmd_context,
+        "fidelity": cmd_fidelity,
         "agentic": cmd_agentic,
         "run": cmd_run,
         "validate": cmd_validate,

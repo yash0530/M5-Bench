@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "logic_system": "kleene_k3",
+  "abac_fail_closed_deny_default": true,
+  "strict_types": true,
+  "operators": {
+    "string_equals": {
+      "missing_attr": "INDETERMINATE",
+      "expected_type": "str"
+    },
+    "string_equals_ignore_case": {
+      "missing_attr": "INDETERMINATE",
+      "expected_type": "str"
+    },
+    "numeric_lte": {
+      "missing_attr": "INDETERMINATE",
+      "expected_type": "number",
+      "reject_bool": true
+    },
+    "numeric_gte": {
+      "missing_attr": "INDETERMINATE",
+      "expected_type": "number",
+      "reject_bool": true
+    },
+    "ip_in_cidr": {
+      "missing_attr": "INDETERMINATE",
+      "expected_type": "cidr_or_list",
+      "require_matching_ip_version": true
+    },
+    "tag_subset": {
+      "missing_attr": "INDETERMINATE",
+      "expected_type": "dict"
+    },
+    "time_window_utc": {
+      "missing_attr": "INDETERMINATE",
+      "default_key": "timestamp_utc",
+      "inclusive_bounds": true
+    },
+    "mfa_age_lte": {
+      "missing_attr": "INDETERMINATE",
+      "requires_mfa_verified": true
+    },
+    "attr_exists": {
+      "missing_attr": "FALSE",
+      "expected_type": "bool"
+    }
+  }
+}

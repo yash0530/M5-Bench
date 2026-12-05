@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "algo_precision/01_interval_union_sweep"
+category = "algo_precision"
+difficulty = "hard"
+tags = ["python", "sweep-line", "intervals", "skyline", "complexity", "edge-cases"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md"]

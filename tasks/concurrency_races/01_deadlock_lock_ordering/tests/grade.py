@@ -1,0 +1,12 @@
+"""Grader for concurrency_races/01_deadlock_lock_ordering."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import _m5grade as g  # noqa: E402
+
+CFG = g.BugfixConfig(protected=("pyproject.toml", "README.md"))
+
+if __name__ == "__main__":
+    g.main(lambda ctx, rep: g.grade_bugfix_reverse(ctx, rep, CFG), reverse_required=True)

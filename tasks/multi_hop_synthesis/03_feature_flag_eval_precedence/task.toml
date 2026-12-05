@@ -1,0 +1,32 @@
+schema_version = "1.4"
+
+[task]
+id = "multi_hop_synthesis/03_feature_flag_eval_precedence"
+category = "multi_hop_synthesis"
+difficulty = "hard"
+tags = ["python", "feature-flags", "sha256", "dag", "semver", "multi-hop", "precedence"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = [
+  "pyproject.toml",
+  "README.md",
+  "docs/",
+  "specs/",
+  "src/prism_flag/models.py",
+  "src/prism_flag/telemetry.py",
+  "src/prism_flag/validator.py",
+  "src/prism_flag/simulator.py",
+  "src/prism_flag/audit_diff.py",
+  "src/prism_flag/snapshots.py",
+  "src/prism_flag/telemetry_exporter.py",
+  "tests/test_smoke_bucketing.py",
+  "tests/test_smoke_segments.py",
+  "tests/test_smoke_overrides.py",
+  "tests/test_smoke_evaluator.py",
+]

@@ -1,0 +1,192 @@
+{
+  "schema_version": "1.0",
+  "scps": {
+    "scp-root-guardrails": {
+      "policy_id": "scp-root-guardrails",
+      "statements": [
+        {
+          "statement_id": "root-allow-standard",
+          "effect": "ALLOW",
+          "actions": ["s3:*", "kms:*", "iam:Get*", "iam:List*"],
+          "resources": ["*"]
+        },
+        {
+          "statement_id": "root-deny-root-key-delete",
+          "effect": "DENY",
+          "actions": ["kms:ScheduleKeyDeletion"],
+          "resources": ["kms:*:global:key/root-*"]
+        }
+      ]
+    },
+    "scp-workloads-allowlist": {
+      "policy_id": "scp-workloads-allowlist",
+      "statements": [
+        {
+          "statement_id": "wl-allow-data",
+          "effect": "ALLOW",
+          "actions": ["s3:Get*", "s3:Put*", "s3:ListBucket", "kms:Decrypt", "kms:Encrypt"],
+          "resources": ["*"]
+        }
+      ]
+    },
+    "scp-prod-region-lock": {
+      "policy_id": "scp-prod-region-lock",
+      "statements": [
+        {
+          "statement_id": "prod-allow-approved-regions",
+          "effect": "ALLOW",
+          "actions": ["*:*"],
+          "resources": ["*:*:*:**"],
+          "condition": {
+            "any_of": [
+              {"op": "string_equals", "key": "region", "value": "us-east-1"},
+              {"op": "string_equals", "key": "region", "value": "eu-west-1"}
+            ]
+          }
+        },
+        {
+          "statement_id": "prod-deny-unencrypted",
+          "effect": "DENY",
+          "actions": ["s3:PutObject"],
+          "resources": ["s3:*:*:analytics/**"],
+          "strict_deny": true,
+          "condition": {
+            "not_of": {"op": "string_equals", "key": "tls_encrypted", "value": "true"}
+          }
+        }
+      ]
+    }
+  },
+  "role_policies": {
+    "viewer-base": [
+      {
+        "policy_id": "pol-viewer-base",
+        "statements": [
+          {
+            "statement_id": "viewer-list-buckets",
+            "effect": "ALLOW",
+            "actions": ["s3:ListBucket"],
+            "resources": ["s3:111122223333:us-east-1:analytics"]
+          }
+        ]
+      }
+    ],
+    "analytics-reader": [
+      {
+        "policy_id": "pol-analytics-read",
+        "statements": [
+          {
+            "statement_id": "analytics-get-objects",
+            "effect": "ALLOW",
+            "actions": ["s3:GetObject"],
+            "resources": ["s3:111122223333:us-east-1:analytics/**"],
+            "not_resources": ["s3:111122223333:us-east-1:analytics/restricted/**"]
+          }
+        ]
+      }
+    ],
+    "finance-analyst": [
+      {
+        "policy_id": "pol-finance-analyst",
+        "statements": [
+          {
+            "statement_id": "finance-write-reports",
+            "effect": "ALLOW",
+            "actions": ["s3:PutObject"],
+            "resources": ["s3:111122223333:us-east-1:analytics/2026/*"],
+            "condition": {
+              "all_of": [
+                {"op": "tag_subset", "key": "tags", "value": {"department": "finance"}},
+                {"op": "mfa_age_lte", "key": "mfa_auth_age_sec", "value": 3600}
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "kms-operator": [
+      {
+        "policy_id": "pol-kms-operator",
+        "statements": [
+          {
+            "statement_id": "kms-use-keys",
+            "effect": "ALLOW",
+            "actions": ["kms:Decrypt", "kms:Encrypt"],
+            "resources": ["kms:111122223333:us-east-1:key/*"],
+            "condition": {
+              "op": "ip_in_cidr",
+              "key": "source_ip",
+              "value": ["10.20.0.0/16", "192.168.100.0/24"]
+            }
+          }
+        ]
+      }
+    ],
+    "security-auditor": [
+      {
+        "policy_id": "pol-security-auditor",
+        "statements": [
+          {
+            "statement_id": "auditor-read-cross-acct",
+            "effect": "ALLOW",
+            "actions": ["s3:GetObject", "kms:DescribeKey"],
+            "resources": ["s3:*:us-east-1:audit/**", "kms:*:us-east-1:key/audit-*"]
+          }
+        ]
+      }
+    ]
+  },
+  "boundaries": {
+    "boundary-analytics-readonly": {
+      "policy_id": "boundary-analytics-readonly",
+      "statements": [
+        {
+          "statement_id": "allow-analytics-reads",
+          "effect": "ALLOW",
+          "actions": ["s3:Get*", "s3:List*"],
+          "resources": ["s3:111122223333:us-east-1:analytics/**"]
+        }
+      ]
+    },
+    "boundary-corporate-cidr": {
+      "policy_id": "boundary-corporate-cidr",
+      "statements": [
+        {
+          "statement_id": "allow-corp-all",
+          "effect": "ALLOW",
+          "actions": ["*:*"],
+          "resources": ["*:*:*:**"],
+          "condition": {
+            "op": "ip_in_cidr",
+            "key": "source_ip",
+            "value": "10.0.0.0/8"
+          }
+        }
+      ]
+    }
+  },
+  "resource_policies": {
+    "s3:999988887777:us-east-1:audit/2026/events.parquet": [
+      {
+        "policy_id": "respol-audit-vault",
+        "statements": [
+          {
+            "statement_id": "allow-auditor-account",
+            "effect": "ALLOW",
+            "principals": ["111122223333"],
+            "actions": ["s3:GetObject"],
+            "resources": ["s3:999988887777:us-east-1:audit/**"]
+          },
+          {
+            "statement_id": "immutable-legal-hold",
+            "effect": "DENY",
+            "principals": ["*"],
+            "actions": ["s3:DeleteObject", "s3:PutObject"],
+            "resources": ["s3:999988887777:us-east-1:audit/**"],
+            "immutable": true
+          }
+        ]
+      }
+    ]
+  }
+}

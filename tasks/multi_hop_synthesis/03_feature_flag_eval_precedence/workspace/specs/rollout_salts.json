@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "bucket_scale": 100000,
+  "salt_migrations": {
+    "checkout-v3-rollout": {
+      "old_salt": "checkout-v3-2025",
+      "new_salt": "checkout-v3-2026",
+      "phase": "DUAL_MIGRATION",
+      "migration_cutoff_ts": 1782000000,
+      "preserve_exposed_cohort": true,
+      "exposed_rollout_pct": 20000,
+      "honor_sticky_after_cutover": false
+    },
+    "search-rerank-exp": {
+      "old_salt": "search-s1",
+      "new_salt": "search-s2",
+      "phase": "CUTOVER",
+      "migration_cutoff_ts": 1780000000,
+      "preserve_exposed_cohort": false,
+      "exposed_rollout_pct": 0,
+      "honor_sticky_after_cutover": true
+    },
+    "billing-v4-migration": {
+      "old_salt": "billing-v4-old",
+      "new_salt": "billing-v4-new",
+      "phase": "DUAL_MIGRATION",
+      "migration_cutoff_ts": 1785000000,
+      "preserve_exposed_cohort": true,
+      "exposed_rollout_pct": 40000,
+      "honor_sticky_after_cutover": true
+    }
+  }
+}

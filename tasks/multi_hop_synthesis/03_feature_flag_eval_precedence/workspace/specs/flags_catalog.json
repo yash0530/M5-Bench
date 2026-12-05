@@ -1,0 +1,195 @@
+{
+  "schema_version": "1.0",
+  "auto_persist_sticky": false,
+  "flags": {
+    "flag_payments_grpc": {
+      "flag_key": "flag_payments_grpc",
+      "enabled": true,
+      "variations": ["enabled", "disabled"],
+      "off_variation": "disabled",
+      "default_variation": "disabled",
+      "prerequisites": [],
+      "individual_targets": {
+        "usr-grpc-pilot": "enabled"
+      },
+      "targeting_rules": [
+        {
+          "rule_id": "beta-ent-grpc",
+          "segment_ids": ["beta-enterprise"],
+          "predicates": [],
+          "variation_key": "enabled",
+          "rollout": null,
+          "bucket_by": "entity_id"
+        }
+      ],
+      "fallthrough_rollout": null,
+      "salt_migration": null
+    },
+    "flag_checkout_v3": {
+      "flag_key": "flag_checkout_v3",
+      "enabled": true,
+      "variations": ["legacy", "v3_a", "v3_b"],
+      "off_variation": "legacy",
+      "default_variation": "legacy",
+      "prerequisites": [
+        {
+          "flag_key": "flag_payments_grpc",
+          "required_variation": "enabled"
+        }
+      ],
+      "individual_targets": {
+        "usr-qa-1": "v3_a"
+      },
+      "targeting_rules": [
+        {
+          "rule_id": "canary-org-ab",
+          "segment_ids": ["canary-mobile"],
+          "predicates": [],
+          "variation_key": null,
+          "rollout": {
+            "weights": [["v3_a", 25000], ["v3_b", 25000]],
+            "fallback_variation": "legacy"
+          },
+          "bucket_by": "org_id"
+        }
+      ],
+      "fallthrough_rollout": {
+        "weights": [["v3_a", 10000], ["v3_b", 10000], ["legacy", 80000]],
+        "fallback_variation": "legacy"
+      },
+      "salt_migration": "checkout-v3-rollout"
+    },
+    "flag_search_rerank": {
+      "flag_key": "flag_search_rerank",
+      "enabled": true,
+      "variations": ["baseline", "neural_v1", "neural_v2"],
+      "off_variation": "baseline",
+      "default_variation": "baseline",
+      "prerequisites": [],
+      "individual_targets": {},
+      "targeting_rules": [],
+      "fallthrough_rollout": {
+        "weights": [["neural_v1", 50000], ["neural_v2", 50000]],
+        "fallback_variation": "baseline"
+      },
+      "salt_migration": "search-rerank-exp"
+    },
+    "flag_billing_v4": {
+      "flag_key": "flag_billing_v4",
+      "enabled": true,
+      "variations": ["v3", "v4_shadow", "v4_live"],
+      "off_variation": "v3",
+      "default_variation": "v3",
+      "prerequisites": [
+        {
+          "flag_key": "flag_payments_grpc",
+          "required_variation": "enabled"
+        }
+      ],
+      "individual_targets": {},
+      "targeting_rules": [
+        {
+          "rule_id": "regulated-shadow-only",
+          "segment_ids": ["regulated-finance"],
+          "predicates": [],
+          "variation_key": "v4_shadow",
+          "rollout": null,
+          "bucket_by": "org_id"
+        },
+        {
+          "rule_id": "internal-dogfood-live",
+          "segment_ids": ["internal-dogfood"],
+          "predicates": [],
+          "variation_key": "v4_live",
+          "rollout": null,
+          "bucket_by": "entity_id"
+        }
+      ],
+      "fallthrough_rollout": {
+        "weights": [["v4_shadow", 30000], ["v4_live", 10000]],
+        "fallback_variation": "v3"
+      },
+      "salt_migration": "billing-v4-migration"
+    },
+    "flag_ai_copilot": {
+      "flag_key": "flag_ai_copilot",
+      "enabled": true,
+      "variations": ["off", "assist", "autonomous"],
+      "off_variation": "off",
+      "default_variation": "off",
+      "prerequisites": [
+        {
+          "flag_key": "flag_sso_enforced",
+          "required_variation": "enforced"
+        }
+      ],
+      "individual_targets": {
+        "usr-staff-eng-1": "autonomous"
+      },
+      "targeting_rules": [
+        {
+          "rule_id": "beta-copilot-rollout",
+          "segment_ids": ["beta-enterprise"],
+          "predicates": [
+            {"op": "numeric_between", "attribute": "seat_count", "value": [25, 10000]}
+          ],
+          "variation_key": null,
+          "rollout": {
+            "weights": [["assist", 70000], ["autonomous", 30000]],
+            "fallback_variation": "off"
+          },
+          "bucket_by": "org_id"
+        }
+      ],
+      "fallthrough_rollout": null,
+      "salt_migration": null
+    },
+    "flag_sso_enforced": {
+      "flag_key": "flag_sso_enforced",
+      "enabled": true,
+      "variations": ["optional", "enforced"],
+      "off_variation": "optional",
+      "default_variation": "optional",
+      "prerequisites": [],
+      "individual_targets": {},
+      "targeting_rules": [
+        {
+          "rule_id": "enterprise-sso",
+          "segment_ids": ["enterprise-tier"],
+          "predicates": [],
+          "variation_key": "enforced",
+          "rollout": null,
+          "bucket_by": "org_id"
+        }
+      ],
+      "fallthrough_rollout": null,
+      "salt_migration": null
+    },
+    "flag_audit_streaming": {
+      "flag_key": "flag_audit_streaming",
+      "enabled": true,
+      "variations": ["batch", "realtime"],
+      "off_variation": "batch",
+      "default_variation": "batch",
+      "prerequisites": [
+        {
+          "flag_key": "flag_sso_enforced",
+          "required_variation": "enforced"
+        }
+      ],
+      "individual_targets": {},
+      "targeting_rules": [
+        {
+          "rule_id": "apac-realtime",
+          "segment_ids": ["apac-tenants"],
+          "predicates": [],
+          "variation_key": "realtime",
+          "rollout": null,
+          "bucket_by": "org_id"
+        }
+      ],
+      "fallthrough_rollout": null,
+      "salt_migration": null
+    }
+  }
+}

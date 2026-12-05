@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "concurrency_races/04_actor_mailbox_backpressure"
+category = "concurrency_races"
+difficulty = "hard"
+tags = ["python", "asyncio", "actors", "mailbox", "backpressure", "fifo", "drain"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md"]

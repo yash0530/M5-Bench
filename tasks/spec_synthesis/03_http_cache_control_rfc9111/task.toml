@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "spec_synthesis/03_http_cache_control_rfc9111"
+category = "spec_synthesis"
+difficulty = "hard"
+tags = ["python", "http", "rfc9111", "rfc9110", "cache-control", "etag", "vary"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md", "tests/test_smoke.py"]

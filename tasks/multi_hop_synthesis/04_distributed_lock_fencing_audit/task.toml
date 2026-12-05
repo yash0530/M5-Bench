@@ -1,0 +1,34 @@
+schema_version = "1.4"
+
+[task]
+id = "multi_hop_synthesis/04_distributed_lock_fencing_audit"
+category = "multi_hop_synthesis"
+difficulty = "hard"
+tags = ["python", "distributed-locks", "fencing-tokens", "wal", "crash-recovery", "linearizability"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = [
+  "pyproject.toml",
+  "README.md",
+  "docs/",
+  "specs/",
+  "src/bastion_lease/models.py",
+  "src/bastion_lease/wal.py",
+  "src/bastion_lease/audit.py",
+  "src/bastion_lease/telemetry.py",
+  "src/bastion_lease/client.py",
+  "src/bastion_lease/simulator.py",
+  "src/bastion_lease/cluster_verifier.py",
+  "src/bastion_lease/replication.py",
+  "src/bastion_lease/deadlock_audit.py",
+  "tests/test_smoke_clock.py",
+  "tests/test_smoke_leases.py",
+  "tests/test_smoke_storage.py",
+  "tests/test_smoke_recovery.py",
+]

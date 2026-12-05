@@ -30,6 +30,7 @@ import html
 import json
 import logging
 import math
+import random
 import re
 import statistics
 import tomllib
@@ -47,6 +48,7 @@ from m5bench.schema import (
     TurnTelemetry,
     write_json,
 )
+from m5bench.tracks.fidelity import compute_kl_vs_reference
 
 log = logging.getLogger(__name__)
 
@@ -69,10 +71,11 @@ CHART_NAMES = (
     "concurrency_cache_purge",
     "context_health_envelope",
     "agentic_failure_taxonomy",
+    "quant_fidelity_and_reliability",
 )
 
 _NON_MODEL_RESULT_DIRS = {"cards", "charts", "raw", "hardware"}
-_TRACK_FILES = {"A": "concurrency.json", "B": "context.json", "C": "agentic.json"}
+_TRACK_FILES = {"A": "concurrency.json", "B": "context.json", "C": "agentic.json", "Q": "fidelity.json"}
 _LIST_KEYS = ("points", "results", "trials", "steps", "data", "items")
 
 NA = "n/a"
@@ -277,6 +280,7 @@ class ModelBundle:
     concurrency: list[ConcurrencyPoint] = field(default_factory=list)
     context: list[ContextPoint] = field(default_factory=list)
     agentic: list[AgenticTrialResult] = field(default_factory=list)
+    fidelity: dict[str, Any] | None = None
     median_solve_wall_s: float | None = None
     max_healthy_ctx_point: ContextPoint | None = None
 
@@ -289,6 +293,8 @@ class ModelBundle:
             out.append("B")
         if self.agentic:
             out.append("C")
+        if self.fidelity:
+            out.append("Q")
         return out
 
     @property
@@ -300,6 +306,11 @@ class ModelBundle:
         c = self.card
         if c.swap_mb_total > 0 or c.panics_total != 0 or c.peak_wired_gb <= 0:
             return False
+        if self.fidelity:
+            if (int(self.fidelity.get("panics_delta") or 0) != 0
+                    or float(self.fidelity.get("swap_delta_mb") or 0.0) > 0
+                    or (_num(self.fidelity.get("peak_wired_gb")) or 0.0) > HEALTHY_WIRED_GB):
+                return False
         if self.context and c.max_healthy_ctx_tokens <= 0:
             return False
         if any((_num(t.peak_wired_gb) or 0.0) > HEALTHY_WIRED_GB for t in self.agentic):
@@ -394,6 +405,30 @@ def _per_task_pass(trials: Sequence[AgenticTrialResult]) -> dict[str, float]:
     return {k: _safe_div(sum(v), len(v)) for k, v in by_task.items()}
 
 
+def _multi_trial_stats(
+    trials: Sequence[AgenticTrialResult],
+) -> tuple[float | None, float | None, int | None, float | None, float | None]:
+    if not trials:
+        return None, None, None, None, None
+    by_task: dict[str, list[bool]] = {}
+    for t in trials:
+        by_task.setdefault(t.task_id, []).append(bool(t.passed))
+    task_rates = [sum(v) / len(v) for v in by_task.values()]
+    n_tasks = len(task_rates)
+    counts = [len(v) for v in by_task.values()]
+    trials_per_task = max(counts) if counts else 0
+    pass_pow_k = round(sum(1 for v in by_task.values() if all(v)) / n_tasks, 4) if n_tasks else None
+    pass_at_k = round(sum(1 for v in by_task.values() if any(v)) / n_tasks, 4) if n_tasks else None
+    rng = random.Random(42)
+    boot = sorted(
+        sum(rng.choice(task_rates) for _ in range(n_tasks)) / n_tasks
+        for _ in range(2000)
+    )
+    ci_low = round(boot[int(0.025 * len(boot))], 4)
+    ci_high = round(boot[int(0.975 * len(boot))], 4)
+    return pass_pow_k, pass_at_k, trials_per_task, ci_low, ci_high
+
+
 def _schema_violation_rate(trials: Sequence[AgenticTrialResult]) -> float:
     """Schema errors per tool-call attempt (falls back to per turn when no turn telemetry)."""
     errors = sum(int(t.schema_error_count or 0) for t in trials)
@@ -431,6 +466,7 @@ def build_bundle(
     ctx: list[ContextPoint],
     agentic: list[AgenticTrialResult],
     hardware: dict[str, Any],
+    fidelity: dict[str, Any] | None = None,
 ) -> ModelBundle:
     hot_default = spec.hot_cache_max_size
     conc_default = [p for p in conc if _size_label(p.hot_cache_max_size) == _size_label(hot_default)] or conc
@@ -480,9 +516,29 @@ def build_bundle(
         [p.peak_wired_gb for p in conc]
         + [p.peak_wired_gb for p in ctx if p.ok or not p.stopped_reason]
         + [t.peak_wired_gb for t in agentic]
+        + ([fidelity.get("peak_wired_gb")] if fidelity else [])
     ) or 0.0
-    swap = sum(max(0.0, v) for v in _clean([p.swap_delta_mb for p in conc] + [p.swap_delta_mb for p in ctx] + [t.swap_delta_mb for t in agentic]))
-    panics = sum(int(x or 0) for x in [p.panics_delta for p in conc] + [p.panics_delta for p in ctx] + [t.panics_delta for t in agentic])
+    swap = sum(
+        max(0.0, v)
+        for v in _clean(
+            [p.swap_delta_mb for p in conc]
+            + [p.swap_delta_mb for p in ctx]
+            + [t.swap_delta_mb for t in agentic]
+            + ([fidelity.get("swap_delta_mb")] if fidelity else [])
+        )
+    )
+    panics = sum(
+        int(x or 0)
+        for x in (
+            [p.panics_delta for p in conc]
+            + [p.panics_delta for p in ctx]
+            + [t.panics_delta for t in agentic]
+            + ([fidelity.get("panics_delta")] if fidelity else [])
+        )
+    )
+
+    pass_pow_k, pass_at_k, trials_per_task, ci_low, ci_high = _multi_trial_stats(agentic)
+    fidelity_exact = _num(fidelity.get("exact_match_rate")) if fidelity else None
 
     retention = None
     if ctx_best is not None:
@@ -521,6 +577,12 @@ def build_bundle(
         solved_tasks_per_hour=round(_safe_div(len(passed), total_wall_h), 3),
         quality_per_gb=round(_safe_div(pass_at_1 * 100.0, float(peak_wired)), 4),
         failure_taxonomy=taxonomy,
+        pass_pow_k=pass_pow_k,
+        pass_at_k=pass_at_k,
+        trials_per_task=trials_per_task,
+        pass_at_1_ci_low=ci_low,
+        pass_at_1_ci_high=ci_high,
+        fidelity_exact_rate=fidelity_exact,
     )
     bundle = ModelBundle(
         spec=spec,
@@ -528,6 +590,7 @@ def build_bundle(
         concurrency=conc,
         context=ctx,
         agentic=agentic,
+        fidelity=fidelity,
         median_solve_wall_s=_median(t.wall_s for t in passed),
         max_healthy_ctx_point=ctx_best,
     )
@@ -551,7 +614,8 @@ def collect_bundles(models_dir: Path, results_dir: Path, hardware: dict[str, Any
         conc = load_concurrency(mdir / _TRACK_FILES["A"])
         ctx = load_context(mdir / _TRACK_FILES["B"])
         agentic = load_agentic(mdir / _TRACK_FILES["C"])
-        if not (conc or ctx or agentic):
+        fidelity = _read_dict(mdir / _TRACK_FILES["Q"])
+        if not (conc or ctx or agentic or fidelity):
             continue  # spec exists but nothing measured yet
         if mid in specs:
             spec, raw = specs[mid]
@@ -559,7 +623,22 @@ def collect_bundles(models_dir: Path, results_dir: Path, hardware: dict[str, Any
             log.warning("No models/%s.toml found; using placeholder spec for card.", mid)
             spec, raw = ModelSpec(id=mid, repo_id="unknown", model_path=""), {}
         hw = hardware if hardware is not None else (_read_dict(mdir / "hardware.json") or global_hw or {})
-        bundles.append(build_bundle(spec, raw, conc, ctx, agentic, hw))
+        bundles.append(build_bundle(spec, raw, conc, ctx, agentic, hw, fidelity=fidelity))
+
+    # Populate Track Q cross-quant KL & Top-1 agreement against highest-bit reference (preferring oQ8e)
+    with_fid = [b for b in bundles if b.fidelity]
+    if with_fid:
+        ref_bundle = next((b for b in with_fid if b.card.model_id == "qwen4-35b-a3b-oq8e"), None)
+        if ref_bundle is None:
+            ref_bundle = max(with_fid, key=lambda b: (b.card.bits_per_weight, b.card.model_id))
+        for b in with_fid:
+            kl = compute_kl_vs_reference(
+                (ref_bundle.fidelity or {}).get("prompts", []),
+                (b.fidelity or {}).get("prompts", []),
+            )
+            b.card.kl_vs_ref = kl.get("kl_vs_ref")
+            b.card.top1_agreement_vs_ref = kl.get("top1_agreement")
+            b.card.mean_nll = kl.get("mean_nll")
     return bundles
 
 
@@ -711,21 +790,49 @@ def card_tables(b: ModelBundle) -> list[Table]:
         )
     )
 
+    track_c_rows = [
+        ["Pass@1", _pct(c.pass_at_1)],
+        ["Tasks passed", f"{c.tasks_passed}/{c.tasks_total}"],
+        ["Blocker pass rate", _pct(c.blocker_pass_rate)],
+        ["Reverse-test pass rate", _pct(c.reverse_test_pass_rate)],
+        ["First-try pass rate", _pct(c.first_try_pass_rate)],
+        ["Schema violation rate", _pct(c.schema_violation_rate, 2)],
+        ["Median tokens to solution", _f(c.median_tokens_to_solution, "{:,.0f}") if c.tasks_passed else NA],
+    ] if q else []
+    if q and (c.trials_per_task or 0) > 1:
+        k = c.trials_per_task
+        ci_txt = f"[{_pct(c.pass_at_1_ci_low)}, {_pct(c.pass_at_1_ci_high)}]" if c.pass_at_1_ci_low is not None else NA
+        track_c_rows = [
+            ["Pass@1 (95% bootstrap CI)", f"{_pct(c.pass_at_1)} {ci_txt}"],
+            [f"Pass^{k} (all {k} trials)", _pct(c.pass_pow_k)],
+            [f"Pass@{k} (any of {k})", _pct(c.pass_at_k)],
+            ["Trials per task", str(k)],
+        ] + track_c_rows[1:]
     tables.append(
         Table(
             "Quality & FrontierCode Reliability (Track C)",
             ["Metric", "Value"],
-            [
-                ["Pass@1", _pct(c.pass_at_1)],
-                ["Tasks passed", f"{c.tasks_passed}/{c.tasks_total}"],
-                ["Blocker pass rate", _pct(c.blocker_pass_rate)],
-                ["Reverse-test pass rate", _pct(c.reverse_test_pass_rate)],
-                ["First-try pass rate", _pct(c.first_try_pass_rate)],
-                ["Schema violation rate", _pct(c.schema_violation_rate, 2)],
-                ["Median tokens to solution", _f(c.median_tokens_to_solution, "{:,.0f}") if c.tasks_passed else NA],
-            ] if q else [],
+            track_c_rows,
         )
     )
+    if b.fidelity is not None:
+        fid = b.fidelity
+        doms = fid.get("domain_rates") or {}
+        dom_str = ", ".join(f"{k}: {100 * float(v):.0f}%" for k, v in sorted(doms.items())) if doms else NA
+        tables.append(
+            Table(
+                "Quantization Fidelity & Logit Calibration (Track Q)",
+                ["Metric", "Value"],
+                [
+                    ["Greedy exact-match (T=0.0)", f"{fid.get('exact_passed', 0)}/{fid.get('exact_total', 0)} ({_pct(c.fidelity_exact_rate)})"],
+                    ["Domain exact-match", dom_str],
+                    ["KL divergence vs ref", _f(c.kl_vs_ref, "{:.5f}")],
+                    ["Top-1 logit agreement", _pct(c.top1_agreement_vs_ref)],
+                    ["Mean NLL vs ref top-1", _f(c.mean_nll, "{:.4f}")],
+                    ["Logprobs probes", f"{fid.get('logit_probe_count', 0)} (logprobs={'yes' if fid.get('has_logprobs') else 'no'})"],
+                ],
+            )
+        )
     if q:
         cats: dict[str, list[bool]] = {}
         for t in b.agentic:
@@ -814,21 +921,35 @@ def render_card_md(b: ModelBundle, generated: str) -> str:
 
 
 def leaderboard_table(bundles: Sequence[ModelBundle]) -> Table:
+    show_v2 = any(b.fidelity is not None or (b.card.trials_per_task or 0) > 1 for b in bundles)
     rows = []
     for i, b in enumerate(leaderboard_order(bundles), 1):
         c = b.card
         q = b.has_quality
-        rows.append([
+        row = [
             str(i), c.model_id, c.quant, _pct(c.pass_at_1) if q else NA, f"{c.tasks_passed}/{c.tasks_total}" if q else NA,
+        ]
+        if show_v2:
+            row += [
+                _pct(c.pass_pow_k) if (q and c.pass_pow_k is not None) else NA,
+                _pct(c.fidelity_exact_rate) if c.fidelity_exact_rate is not None else NA,
+                _f(c.kl_vs_ref, "{:.4f}") if c.kl_vs_ref is not None else NA,
+            ]
+        row += [
             _pct(c.blocker_pass_rate) if q else NA, _pct(c.reverse_test_pass_rate) if q else NA,
             _f(c.warm_ttft_p50_s, suffix=" s"), _f(c.decode_tps_median, "{:.1f}"), _f(c.peak_wired_gb, "{:.1f}"),
             str(c.max_subagents_no_purge), c.healthy_ctx_label or NA, _f(c.quality_per_gb, "{:.3f}") if q else NA,
             "OK" if b.healthy else "FAIL", "".join(b.tracks),
-        ])
+        ]
+        rows.append(row)
+    headers = ["#", "Model", "Quant", "Pass@1", "Tasks"]
+    if show_v2:
+        headers += ["Pass^k", "Greedy Q", "KL vs ref"]
+    headers += ["Blockers", "Reverse", "Warm TTFT p50", "Decode tok/s", "Peak wired GB",
+                "Max subagents", "Healthy ctx", "Quality/GB", "Health", "Tracks"]
     return Table(
         "Leaderboard",
-        ["#", "Model", "Quant", "Pass@1", "Tasks", "Blockers", "Reverse", "Warm TTFT p50", "Decode tok/s", "Peak wired GB",
-         "Max subagents", "Healthy ctx", "Quality/GB", "Health", "Tracks"],
+        headers,
         rows,
         note="Sorted by Pass@1 (desc), then warm TTFT (asc), decode tok/s (desc), peak wired GB (asc). "
              "Models missing Track C are ranked after fully evaluated models.",
@@ -899,7 +1020,10 @@ def render_leaderboard_md(bundles: Sequence[ModelBundle], generated: str, chart_
     ]
     out += recommend(bundles)[1]
     out += ["", "## Charts", ""]
+    has_v2_chart = any(b.fidelity is not None or (b.card.trials_per_task or 0) > 1 for b in bundles)
     for name in CHART_NAMES:
+        if name == "quant_fidelity_and_reliability" and not has_v2_chart:
+            continue
         out.append(f"![{name}]({chart_rel}/{name}.png)")
         out.append("")
     out += ["## Model Cards", ""]
@@ -1192,6 +1316,79 @@ def chart_taxonomy(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
         return _save(fig, charts_dir, "agentic_failure_taxonomy")
 
 
+def chart_fidelity_reliability(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
+    plt = _plt()
+    with plt.rc_context(_STYLE):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.0))
+        pts = sorted(bundles, key=lambda b: b.card.bits_per_weight)
+        pts = [b for b in pts if b.has_quality or b.fidelity]
+        if not pts:
+            _placeholder(ax1, "No Track Q or Track C results yet")
+            _placeholder(ax2, "No Track Q logit probes yet")
+        else:
+            names = [b.card.quant or b.card.model_id for b in pts]
+            xs = list(range(len(pts)))
+            w = 0.25
+            p1 = [b.card.pass_at_1 * 100.0 if b.has_quality else 0.0 for b in pts]
+            yerr_low = [
+                max(0.0, (b.card.pass_at_1 - (b.card.pass_at_1_ci_low if b.card.pass_at_1_ci_low is not None else b.card.pass_at_1)) * 100.0)
+                if b.has_quality else 0.0
+                for b in pts
+            ]
+            yerr_high = [
+                max(0.0, ((b.card.pass_at_1_ci_high if b.card.pass_at_1_ci_high is not None else b.card.pass_at_1) - b.card.pass_at_1) * 100.0)
+                if b.has_quality else 0.0
+                for b in pts
+            ]
+            pk = [(b.card.pass_pow_k if b.card.pass_pow_k is not None else b.card.pass_at_1) * 100.0 if b.has_quality else 0.0 for b in pts]
+            fq = [(b.card.fidelity_exact_rate or 0.0) * 100.0 for b in pts]
+
+            ax1.bar([x - w for x in xs], p1, width=w, color="#1f77b4", label="Track C Pass@1 (±95% CI)")
+            if any(yerr_low) or any(yerr_high):
+                ax1.errorbar([x - w for x in xs], p1, yerr=[yerr_low, yerr_high], fmt="none", ecolor="#0b3c5d", capsize=3, elinewidth=1.2)
+            ax1.bar(xs, pk, width=w, color="#2ca02c", label="Track C Pass^k (all trials)")
+            ax1.bar([x + w for x in xs], fq, width=w, color="#9467bd", label="Track Q Greedy Exact (T=0.0)")
+            for offset, vals in ((-w, p1), (0.0, pk), (w, fq)):
+                for x, v in zip(xs, vals):
+                    if v > 0:
+                        ax1.text(x + offset, v + 1.8, f"{v:.0f}%", ha="center", va="bottom", fontsize=7.5)
+            ax1.set_xticks(xs)
+            ax1.set_xticklabels(names)
+            ax1.set_ylim(0, 114)
+            ax1.set_ylabel("Score (%)")
+            ax1.set_title("Agentic Accuracy, Multi-Trial Consistency & Greedy Fidelity")
+            ax1.legend(loc="lower right", fontsize=7.5)
+
+            fid_pts = [b for b in pts if b.fidelity]
+            if not fid_pts:
+                _placeholder(ax2, "No Track Q logit probes yet")
+            else:
+                fxs = list(range(len(fid_pts)))
+                fnames = [b.card.quant or b.card.model_id for b in fid_pts]
+                kls = [float(b.card.kl_vs_ref or 0.0) for b in fid_pts]
+                agrees = [float(b.card.top1_agreement_vs_ref or 0.0) * 100.0 for b in fid_pts]
+                ax2.bar(fxs, kls, width=0.42, color="#ff7f0e", alpha=0.85, label="KL divergence D_KL(ref||quant) ↓")
+                ax2.set_xticks(fxs)
+                ax2.set_xticklabels(fnames)
+                ax2.set_ylabel("KL divergence (nats, lower = closer to ref)")
+                ax2.set_ylim(0, max(kls or [0.05]) * 1.25 + 0.01)
+                ax2b = ax2.twinx()
+                ax2b.plot(fxs, agrees, "-o", color="#0969da", linewidth=2, markersize=6, label="Top-1 token agreement (%) ↑")
+                ax2b.set_ylabel("Top-1 agreement vs ref (%)")
+                ax2b.set_ylim(max(0.0, min(agrees or [50.0]) - 10.0), 103.0)
+                ax2b.grid(False)
+                for x, klv, ag in zip(fxs, kls, agrees):
+                    ax2.text(x, klv + max(kls or [0.05]) * 0.03, f"{klv:.4f}", ha="center", va="bottom", fontsize=7.5)
+                    ax2b.annotate(f"{ag:.0f}%", (x, ag), xytext=(0, 6), textcoords="offset points", ha="center", fontsize=7.5, color="#0969da")
+                h1, l1 = ax2.get_legend_handles_labels()
+                h2, l2 = ax2b.get_legend_handles_labels()
+                ax2.legend(h1 + h2, l1 + l2, loc="lower left", fontsize=7.5)
+                ax2.set_title("Logit Drift vs High-Bit Reference (T=0.0 Logprobs)")
+        fig.suptitle("Track Q + C: Quantization Fidelity, Logit Drift & Multi-Trial Reliability", fontweight="bold")
+        fig.tight_layout()
+        return _save(fig, charts_dir, "quant_fidelity_and_reliability")
+
+
 def generate_charts(bundles: Sequence[ModelBundle], charts_dir: Path) -> dict[str, Path]:
     charts_dir.mkdir(parents=True, exist_ok=True)
     fns: dict[str, Callable[[Sequence[ModelBundle], Path], Path]] = {
@@ -1200,6 +1397,8 @@ def generate_charts(bundles: Sequence[ModelBundle], charts_dir: Path) -> dict[st
         "context_health_envelope": chart_context,
         "agentic_failure_taxonomy": chart_taxonomy,
     }
+    if any(b.fidelity is not None or (b.card.trials_per_task or 0) > 1 for b in bundles):
+        fns["quant_fidelity_and_reliability"] = chart_fidelity_reliability
     return {name: fn(bundles, charts_dir) for name, fn in fns.items()}
 
 
@@ -1267,6 +1466,7 @@ def render_html(bundles: Sequence[ModelBundle], charts: dict[str, Path], generat
         "concurrency_cache_purge": "Hot-cache evictions and Turn-2 TTFT / aggregate decode as concurrent subagents grow.",
         "context_health_envelope": "Peak wired memory, cold prefill and decode retention vs context depth.",
         "agentic_failure_taxonomy": "Outcome taxonomy and per-category pass rate for Track C trials.",
+        "quant_fidelity_and_reliability": "Track C Pass@1 ± 95% CI, multi-trial Pass^k consistency, Track Q greedy exact match, and logit KL drift vs reference.",
     }
     hw = _hardware_str(bundles[0].card.hardware) if bundles else "unknown"
     ordered = leaderboard_order(bundles)

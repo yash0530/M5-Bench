@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "environments": {
+    "dev": {
+      "sticky_ttl_default_sec": 3600,
+      "strict_variation_validation": true
+    },
+    "staging": {
+      "sticky_ttl_default_sec": 86400,
+      "strict_variation_validation": true
+    },
+    "prod": {
+      "sticky_ttl_default_sec": 604800,
+      "strict_variation_validation": true
+    }
+  }
+}

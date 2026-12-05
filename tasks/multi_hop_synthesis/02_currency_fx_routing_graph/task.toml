@@ -1,0 +1,33 @@
+schema_version = "1.4"
+
+[task]
+id = "multi_hop_synthesis/02_currency_fx_routing_graph"
+category = "multi_hop_synthesis"
+difficulty = "hard"
+tags = ["python", "fx-routing", "decimal", "bankers-rounding", "calendars", "multi-hop"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = [
+  "pyproject.toml",
+  "README.md",
+  "docs/",
+  "specs/",
+  "src/meridian_fx/models.py",
+  "src/meridian_fx/ledger_audit.py",
+  "src/meridian_fx/analytics.py",
+  "src/meridian_fx/liquidity.py",
+  "src/meridian_fx/plan_audit.py",
+  "src/meridian_fx/compliance.py",
+  "src/meridian_fx/replay.py",
+  "tests/test_smoke_rounding.py",
+  "tests/test_smoke_pricing.py",
+  "tests/test_smoke_calendar.py",
+  "tests/test_smoke_router.py",
+  "tests/test_smoke_liquidity.py",
+]

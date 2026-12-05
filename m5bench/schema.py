@@ -238,6 +238,35 @@ class ModelCard:
     quality_per_gb: float
     failure_taxonomy: dict[str, int]
     verdict: str = ""
+    pass_pow_k: float | None = None
+    pass_at_k: float | None = None
+    pass_at_1_ci_low: float | None = None
+    pass_at_1_ci_high: float | None = None
+    trials_per_task: int = 1
+    fidelity_exact_rate: float | None = None
+    kl_vs_ref: float | None = None
+    top1_agreement_vs_ref: float | None = None
+    mean_nll: float | None = None
+
+
+@dataclass
+class FidelityPromptResult:
+    """Single prompt outcome in Track Q (zero-noise quantization fidelity)."""
+
+    prompt_id: str
+    domain: str  # "code" | "math" | "schema" | "multihop"
+    mode: str    # "greedy" | "logit_probe"
+    prompt_tokens: int
+    cached_tokens: int
+    completion_tokens: int
+    ttft_s: float
+    wall_s: float
+    decode_tps: float | None
+    passed: bool
+    score: float
+    expected: str
+    response_text: str
+    tokens: list[dict[str, Any]] = field(default_factory=list)
 
 
 def to_json_dict(obj: Any) -> Any:

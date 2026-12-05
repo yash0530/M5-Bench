@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[task]
+id = "concurrency_races/03_token_bucket_clock_skew"
+category = "concurrency_races"
+difficulty = "hard"
+tags = ["python", "threading", "rate-limiter", "toctou", "clock-skew", "precision"]
+
+[agent]
+timeout_sec = 900
+max_turns = 40
+
+[verifier]
+timeout_sec = 90
+reverse_test_required = true
+protected_paths = ["pyproject.toml", "README.md"]
