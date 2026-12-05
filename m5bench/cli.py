@@ -157,6 +157,27 @@ def _fidelity(spec: ModelSpec, args: argparse.Namespace) -> Any:
     return run_fidelity_track(spec, cfg, port=args.port, results_root=args.results)
 
 
+def _envelope(spec: ModelSpec, args: argparse.Namespace) -> Any:
+    from .tracks.envelope import EnvelopeConfig, run_envelope_track
+
+    cfg = EnvelopeConfig()
+    if getattr(args, "burst_ns", None):
+        cfg.burst_ns = _csv_int(args.burst_ns)
+    if getattr(args, "contexts", None):
+        cfg.contexts = _csv_int(args.contexts)
+    if getattr(args, "staggered_in_flight", None):
+        cfg.staggered_in_flight = _csv_int(args.staggered_in_flight)
+    if getattr(args, "hot_cache_size", None):
+        cfg.hot_cache_max_size = args.hot_cache_size
+    if getattr(args, "ssd_cache_size", None):
+        cfg.paged_ssd_cache_max_size = args.ssd_cache_size
+    if getattr(args, "hard_stop_wired_gb", None):
+        cfg.hard_stop_wired_gb = args.hard_stop_wired_gb
+    if getattr(args, "envelope_reasoning_effort", None):
+        cfg.reasoning_effort = args.envelope_reasoning_effort
+    return run_envelope_track(spec, cfg, port=args.port, results_root=args.results)
+
+
 def cmd_concurrency(args: argparse.Namespace) -> int:
     _preflight()
     _concurrency(resolve_model(args.model), args)
@@ -181,6 +202,12 @@ def cmd_fidelity(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_envelope(args: argparse.Namespace) -> int:
+    _preflight()
+    _envelope(resolve_model(args.model), args)
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Full serialized pipeline: per model → concurrency → context → fidelity → agentic."""
     from .hardware import probe_hardware
@@ -192,7 +219,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for m in args.model:
         spec = resolve_model(m)
         print(f"=== {spec.id} ===")
-        for name, fn in (("concurrency", _concurrency), ("context", _context), ("fidelity", _fidelity), ("agentic", _agentic)):
+        for name, fn in (("concurrency", _concurrency), ("context", _context), ("fidelity", _fidelity), ("agentic", _agentic), ("envelope", _envelope)):
             if name in skip:
                 continue
             _preflight(baseline)  # any new panic aborts the whole pipeline
@@ -285,6 +312,14 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--keep-sandboxes", action="store_true")
         p.add_argument("--resume", action="store_true", help="resume from existing agentic.json checkpoint")
 
+    def env_opts(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--burst-ns", help="burst N levels, e.g. 2,4,8")
+        p.add_argument("--contexts", help="context depths, e.g. 32k,64k,128k,256k")
+        p.add_argument("--staggered-in-flight", help="staggered max_in_flight values, e.g. 1,2")
+        p.add_argument("--hot-cache-size", help="hot cache cap (default 8GB)")
+        p.add_argument("--ssd-cache-size", help="paged SSD cache cap (default auto 80GB/40GB)")
+        p.add_argument("--envelope-reasoning-effort", help="reasoning effort for Track D (default off)")
+
     p = sub.add_parser("doctor", help="probe hardware + host health")
     p.add_argument("--port", type=int, default=8099)
     p.add_argument("--models-dir", default="models")
@@ -313,6 +348,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reasoning-effort", default="high")
     common(p)
 
+    p = sub.add_parser("envelope", help="Track D: joint subagent x context operating envelope")
+    p.add_argument("--model", required=True)
+    common(p)
+    env_opts(p)
+    p.add_argument("--hard-stop-wired-gb", type=float)
+
     p = sub.add_parser("run", help="full serialized pipeline for one or more models")
     p.add_argument("--model", required=True, action="append", help="repeatable")
     p.add_argument("--skip", help="comma list of tracks to skip")
@@ -321,6 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     conc_opts(p)
     ctx_opts(p)
     agent_opts(p)
+    env_opts(p)
 
     p = sub.add_parser("validate", help="cross-arm parity / fairness gate")
     p.add_argument("--results", default="results")
@@ -346,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         "concurrency": cmd_concurrency,
         "context": cmd_context,
         "fidelity": cmd_fidelity,
+        "envelope": cmd_envelope,
         "agentic": cmd_agentic,
         "run": cmd_run,
         "validate": cmd_validate,

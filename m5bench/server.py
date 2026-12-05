@@ -40,6 +40,7 @@ class OMLXServerError(RuntimeError):
 MTP_PARKED_MARKER = "Lightning MTP batch parked"
 PRESSURE_SHRINK_MARKER = "Shrank shared hot cache under memory pressure"
 ADMISSION_STALL_MARKER = "Memory admission stalled"
+PREFILL_THROTTLED_MARKER = "Prefill throttled"
 # e.g. "MTP[req-1] finish=stop tokens=312 cycles=140 tok/cycle=2.23 accept=171/280 (61.1%)"
 MTP_ACCEPT_RE = re.compile(
     r"MTP\[(?P<uid>[^\]]*)\]\s+finish=(?P<finish>\S+)\s+tokens=(?P<tokens>\d+)"
@@ -52,6 +53,7 @@ class LogEvents:
     mtp_parked: int = 0
     pressure_shrink_events: int = 0
     admission_stalls: int = 0
+    prefill_throttled_events: int = 0
     mtp_sequences: int = 0
     mtp_accepted: int = 0
     mtp_drafted: int = 0
@@ -72,6 +74,7 @@ class LogEvents:
             "mtp_parked": self.mtp_parked,
             "pressure_shrink_events": self.pressure_shrink_events,
             "admission_stalls": self.admission_stalls,
+            "prefill_throttled_events": self.prefill_throttled_events,
             "mtp_sequences": self.mtp_sequences,
             "mtp_accepted": self.mtp_accepted,
             "mtp_drafted": self.mtp_drafted,
@@ -93,6 +96,9 @@ def parse_log_events(text: str, keep_lines: bool = True) -> LogEvents:
             hit = True
         if ADMISSION_STALL_MARKER in line:
             ev.admission_stalls += 1
+            hit = True
+        if PREFILL_THROTTLED_MARKER in line:
+            ev.prefill_throttled_events += 1
             hit = True
         m = MTP_ACCEPT_RE.search(line)
         if m:
@@ -275,6 +281,7 @@ class OMLXServerManager:
         base_dir: Path = DEFAULT_BASE_DIR,
         *,
         hot_cache_max_size: str | None = None,
+        paged_ssd_cache_max_size: str | None = None,
         max_concurrent_requests: int | None = None,
         omlx_cli: Path = OMLX_CLI,
         log_level: str = "info",
@@ -286,6 +293,7 @@ class OMLXServerManager:
         self.port = port
         self.base_dir = Path(base_dir)
         self.hot_cache_max_size = hot_cache_max_size or spec.hot_cache_max_size
+        self.paged_ssd_cache_max_size = paged_ssd_cache_max_size or spec.paged_ssd_cache_max_size
         self.max_concurrent_requests = max_concurrent_requests or spec.max_concurrent_requests
         self.omlx_cli = Path(omlx_cli)
         self.log_level = log_level
@@ -358,7 +366,7 @@ class OMLXServerManager:
                     port=self.port,
                     ssd_cache_dir=self.ssd_cache_dir,
                     hot_cache_max_size=self.hot_cache_max_size,
-                    paged_ssd_cache_max_size=self.spec.paged_ssd_cache_max_size,
+                    paged_ssd_cache_max_size=self.paged_ssd_cache_max_size,
                     hot_cache_write_through=self.spec.hot_cache_write_through,
                     max_concurrent_requests=self.max_concurrent_requests,
                     log_level=self.log_level,
@@ -380,7 +388,7 @@ class OMLXServerManager:
             "--headless",
             "--memory-guard-gb", str(self.spec.memory_guard_gb),
             "--paged-ssd-cache-dir", str(self.ssd_cache_dir),
-            "--paged-ssd-cache-max-size", self.spec.paged_ssd_cache_max_size,
+            "--paged-ssd-cache-max-size", self.paged_ssd_cache_max_size,
             "--hot-cache-max-size", self.hot_cache_max_size,
         ]
         if self.spec.hot_cache_write_through:

@@ -269,6 +269,42 @@ class FidelityPromptResult:
     tokens: list[dict[str, Any]] = field(default_factory=list)
 
 
+@dataclass
+class EnvelopePoint:
+    """Single cell measurement in Track D (Joint Subagent × Context Operating Envelope)."""
+
+    model_id: str
+    mode: str  # "burst" | "staggered"
+    prefix_mode: str  # "shared" | "independent"
+    n_sessions: int
+    max_in_flight: int
+    context_tokens: int
+    label: str
+    rounds: int
+    ok_requests: int
+    total_requests: int
+    all_ok: bool
+    prefill_rejected_count: int
+    prefill_throttled_events: int
+    hot_cache_evictions: int
+    ssd_loads: int
+    ssd_saves: int
+    ssd_evictions: int
+    round1_ttft_p50_s: float
+    round2_ttft_p50_s: float
+    round2_ttft_p95_s: float
+    round2_cached_frac_mean: float
+    per_agent_decode_tps_mean: float
+    aggregate_decode_tps: float
+    peak_wired_gb: float
+    peak_omlx_footprint_gb: float
+    pressure_level_peak: str
+    swap_delta_mb: float
+    panics_delta: int
+    zone: str  # "hot_ram" | "ssd_spill" | "throttled" | "rejected" | "unsafe"
+    stopped_reason: str = ""
+
+
 def to_json_dict(obj: Any) -> Any:
     if dataclasses.is_dataclass(obj):
         return {k: to_json_dict(v) for k, v in asdict(obj).items()}

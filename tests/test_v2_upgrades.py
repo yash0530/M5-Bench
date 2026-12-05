@@ -11,10 +11,17 @@ import pytest
 
 from m5bench.hardware import MemSnapshot
 from m5bench.parity import check_parity
-from m5bench.report import CHART_NAMES, generate_all_reports
-from m5bench.schema import AgenticTrialResult, ModelSpec, TaskSpec, write_json
+from m5bench.report import CHART_NAMES, ENVELOPE_CHART_NAME, generate_all_reports
+from m5bench.schema import AgenticTrialResult, EnvelopePoint, ModelSpec, TaskSpec, write_json
+from m5bench.server import LogEvents, parse_log_events
 from m5bench.tracks import HostProbes
 from m5bench.tracks import agentic as ag
+from m5bench.tracks.envelope import (
+    EnvelopeConfig,
+    build_independent_prompt,
+    run_envelope_suite,
+    run_envelope_track,
+)
 from m5bench.tracks.fidelity import (
     FidelityConfig,
     FidelityTask,
@@ -464,3 +471,264 @@ def test_parity_and_report_pressure_aware_swap_gate(tmp_path: Path) -> None:
     assert any(i.check == "health.swap" and i.severity == "error" for i in rep_hard.issues)
     cards_hard = {c.model_id: c for c in generate_all_reports(models_dir, results_dir, hardware={})}
     assert "violates zero-swap" in cards_hard[SPEC.id].verdict
+
+
+def test_parse_log_events_prefill_throttled() -> None:
+    ev = parse_log_events("INFO Prefill throttled for request 1\nINFO Prefill throttled again\n")
+    assert ev.prefill_throttled_events == 2
+
+
+def test_envelope_burst_rejection_early_stop_and_staggered_ssd_spill() -> None:
+    class EnvServer:
+        model_id = SPEC.id
+        base_url = "http://mock"
+
+        def __init__(self) -> None:
+            self.hot_evict = 0
+            self.ssd_loads = 0
+            self.ssd_saves = 0
+            self.log_text = ""
+
+        def clear_hot_cache(self) -> dict[str, Any]:
+            return {}
+
+        def clear_ssd_cache(self) -> dict[str, Any]:
+            return {}
+
+        def get_admin_stats(self) -> dict[str, Any]:
+            return {
+                "runtime_cache": {
+                    "models": [
+                        {
+                            "id": self.model_id,
+                            "hot_cache_evictions": self.hot_evict,
+                            "hot_cache_hits": 4,
+                            "loads": self.ssd_loads,
+                            "saves": self.ssd_saves,
+                        }
+                    ]
+                }
+            }
+
+        def get_admin_activity(self) -> dict[str, Any]:
+            return {
+                "active_models": {
+                    "model_memory_used": 26 * 1024**3,
+                    "memory_pressure": {"current_bytes": 28 * 1024**3, "pressure_level": "normal"},
+                }
+            }
+
+        def log_offset(self) -> int:
+            return len(self.log_text)
+
+        def scan_log_since(self, offset: int) -> LogEvents:
+            return parse_log_events(self.log_text[offset:])
+
+    srv = EnvServer()
+    state = {"active": 0, "max_active_in_cell": 0, "calls": 0}
+    seen_round1_prompts: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        req = json.loads(request.content)
+        msgs = req["messages"]
+        is_round2 = len(msgs) > 2
+        prompt_text = str(msgs[0]["content"]) + str(msgs[1]["content"])
+        state["active"] += 1
+        state["max_active_in_cell"] = max(state["max_active_in_cell"], state["active"])
+        state["calls"] += 1
+        try:
+            await asyncio.sleep(0.005)
+            # Burst N=2 at 64K hits PrefillMemoryExceeded -> early stop before 128K
+            if "ACME-" in prompt_text and len(prompt_text) > 150_000:
+                return httpx.Response(
+                    507,
+                    json={"error": "PrefillMemoryExceeded: prompt too large for available memory"},
+                )
+            if "Independent Session" in prompt_text:
+                if not is_round2:
+                    seen_round1_prompts.append(msgs[0]["content"][:80])
+                    srv.hot_evict += 2
+                    srv.ssd_saves += 2
+                else:
+                    srv.ssd_loads += 2
+            cached = 100 if is_round2 else 0
+            chunks = [
+                {"choices": [{"index": 0, "delta": {"content": "OK."}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+                {
+                    "choices": [],
+                    "usage": {
+                        "prompt_tokens": 120,
+                        "completion_tokens": 8,
+                        "total_tokens": 128,
+                        "prompt_tokens_details": {"cached_tokens": cached},
+                    },
+                },
+            ]
+            return httpx.Response(200, content=_sse(chunks), headers={"content-type": "text/event-stream"})
+        finally:
+            state["active"] -= 1
+
+    cfg = EnvelopeConfig(
+        burst_ns=[2],
+        contexts=[32_768, 65_536, 131_072],
+        staggered_n=8,
+        staggered_in_flight=[2],
+        transport=httpx.MockTransport(handler),
+        probes=_probes(),
+        poll_interval_s=0.1,
+    )
+    pts = asyncio.run(run_envelope_suite(srv, SPEC, cfg, log=lambda _m: None))
+
+    burst_pts = [p for p in pts if p.mode == "burst"]
+    # Burst N=2 should pass 32K, reject 64K (>150k chars), and early-stop before 131072
+    assert [p.context_tokens for p in burst_pts] == [32_768, 65_536]
+    assert burst_pts[0].zone == "hot_ram" and burst_pts[0].all_ok is True
+    assert burst_pts[1].zone == "rejected"
+    assert burst_pts[1].prefill_rejected_count == 2
+    assert burst_pts[1].all_ok is False
+
+    stag_pts = [p for p in pts if p.mode == "staggered"]
+    assert len(stag_pts) == 3
+    assert all(p.prefix_mode == "independent" and p.n_sessions == 8 and p.max_in_flight == 2 for p in stag_pts)
+    assert all(p.zone == "ssd_spill" for p in stag_pts)
+    assert all(p.ssd_loads > 0 and p.hot_cache_evictions > 0 for p in stag_pts)
+    assert all(p.round2_cached_frac_mean > 0.5 for p in stag_pts)
+    # 8 independent prompts per cell have distinct prefixes from token 0
+    assert len(set(seen_round1_prompts[:8])) == 8
+    # Semaphore strictly capped concurrent requests to <= max_in_flight (2)
+    assert state["max_active_in_cell"] <= 2
+
+    # Independent prompt builder has zero shared prefix from char 0
+    p0 = build_independent_prompt(0, 4096)
+    p1 = build_independent_prompt(1, 4096)
+    assert p0[0]["content"][:30] != p1[0]["content"][:30]
+
+
+def test_envelope_parity_and_6th_chart_report(tmp_path: Path) -> None:
+    models_dir = tmp_path / "models"
+    results_dir = tmp_path / "results"
+    models_dir.mkdir()
+    (models_dir / f"{SPEC.id}.toml").write_text(
+        f'id = "{SPEC.id}"\nrepo_id = "mlx-community/{SPEC.id}"\nmodel_path = "~/Models/{SPEC.id}"\n'
+        'quant = "oQ4e"\nbits_per_weight = 4.5\n'
+    )
+    write_json(results_dir / SPEC.id / "agentic.json", [_dummy_trial_res("bugfix_reverse/t1", 0)])
+    write_json(
+        results_dir / SPEC.id / "fidelity.json",
+        {
+            "model_id": SPEC.id,
+            "quant": "oQ4e",
+            "exact_passed": 38,
+            "exact_total": 40,
+            "exact_match_rate": 0.95,
+            "domain_rates": {"code": 1.0},
+            "logit_probe_count": 1,
+            "has_logprobs": True,
+            "peak_wired_gb": 24.0,
+            "swap_delta_mb": 0.0,
+            "panics_delta": 0,
+            "prompts": [{"prompt_id": "p01", "mode": "logit_probe", "tokens": [{"token": "42", "logprob": -0.05, "top_logprobs": {"42": -0.05}}]}],
+        },
+    )
+    env_pts = [
+        EnvelopePoint(
+            model_id=SPEC.id, mode="burst", prefix_mode="shared", n_sessions=4, max_in_flight=4,
+            context_tokens=32_768, label="burst:shared:N4:M4:32K", rounds=2, ok_requests=8, total_requests=8,
+            all_ok=True, prefill_rejected_count=0, prefill_throttled_events=0, hot_cache_evictions=0,
+            ssd_loads=0, ssd_saves=0, ssd_evictions=0, round1_ttft_p50_s=1.2, round2_ttft_p50_s=0.3,
+            round2_ttft_p95_s=0.4, round2_cached_frac_mean=0.95, per_agent_decode_tps_mean=88.0,
+            aggregate_decode_tps=260.0, peak_wired_gb=29.5, peak_omlx_footprint_gb=28.0,
+            pressure_level_peak="normal", swap_delta_mb=0.0, panics_delta=0, zone="hot_ram", stopped_reason="",
+        ),
+        EnvelopePoint(
+            model_id=SPEC.id, mode="staggered", prefix_mode="independent", n_sessions=8, max_in_flight=1,
+            context_tokens=131_072, label="staggered:indep:N8:M1:128K", rounds=2, ok_requests=16, total_requests=16,
+            all_ok=True, prefill_rejected_count=0, prefill_throttled_events=0, hot_cache_evictions=12,
+            ssd_loads=8, ssd_saves=8, ssd_evictions=0, round1_ttft_p50_s=18.0, round2_ttft_p50_s=2.4,
+            round2_ttft_p95_s=3.1, round2_cached_frac_mean=0.92, per_agent_decode_tps_mean=76.0,
+            aggregate_decode_tps=76.0, peak_wired_gb=33.0, peak_omlx_footprint_gb=31.0,
+            pressure_level_peak="normal", swap_delta_mb=0.0, panics_delta=0, zone="ssd_spill", stopped_reason="",
+        ),
+        EnvelopePoint(
+            model_id=SPEC.id, mode="burst", prefix_mode="shared", n_sessions=8, max_in_flight=8,
+            context_tokens=65_536, label="burst:shared:N8:M8:64K", rounds=2, ok_requests=8, total_requests=16,
+            all_ok=False, prefill_rejected_count=4, prefill_throttled_events=1, hot_cache_evictions=4,
+            ssd_loads=0, ssd_saves=0, ssd_evictions=0, round1_ttft_p50_s=4.5, round2_ttft_p50_s=0.0,
+            round2_ttft_p95_s=0.0, round2_cached_frac_mean=0.0, per_agent_decode_tps_mean=0.0,
+            aggregate_decode_tps=0.0, peak_wired_gb=36.0, peak_omlx_footprint_gb=34.0,
+            pressure_level_peak="soft", swap_delta_mb=0.0, panics_delta=0, zone="rejected", stopped_reason="prefill_rejected=4",
+        ),
+    ]
+    write_json(results_dir / SPEC.id / "envelope.json", env_pts)
+
+    rep = check_parity(results_dir, [SPEC.id])
+    assert rep.ok
+    assert any(i.check == "envelope.boundary" and i.severity == "warning" for i in rep.issues)
+
+    cards = generate_all_reports(models_dir, results_dir, hardware={"chip": "Apple M5 Pro", "memory_gb": 64})
+    assert len(cards) == 1
+    for name in list(CHART_NAMES) + [ENVELOPE_CHART_NAME]:
+        assert (results_dir / "charts" / f"{name}.png").is_file()
+        assert (results_dir / "charts" / f"{name}.svg").is_file()
+    html = (results_dir / "REPORT.html").read_text()
+    assert html.count("data:image/png;base64,") == 6
+    lb = (results_dir / "LEADERBOARD.md").read_text()
+    assert f"{ENVELOPE_CHART_NAME}.png" in lb
+    card_md = (results_dir / "cards" / f"{SPEC.id}.md").read_text()
+    assert "Joint Subagent × Context Envelope (Track D)" in card_md
+    assert "staggered" in card_md and "ssd_spill" in card_md
+
+
+def test_envelope_cli_and_throttled_zone(tmp_path: Path) -> None:
+    from m5bench.cli import build_parser
+
+    ns = build_parser().parse_args(["envelope", "--model", "qwen4-35b-a3b-oq4e", "--contexts", "32k,64k"])
+    assert ns.cmd == "envelope" and ns.contexts == "32k,64k"
+
+    class ThrottledServer:
+        model_id = SPEC.id
+        base_url = "http://mock"
+
+        def __init__(self) -> None:
+            self.logs = ""
+
+        def clear_hot_cache(self) -> dict[str, Any]:
+            return {}
+
+        def clear_ssd_cache(self) -> dict[str, Any]:
+            return {}
+
+        def get_admin_stats(self) -> dict[str, Any]:
+            return {"runtime_cache": {"models": [{"id": self.model_id}]}}
+
+        def get_admin_activity(self) -> dict[str, Any]:
+            return {"active_models": {"memory_pressure": {"current_bytes": 24 * 1024**3, "pressure_level": "normal"}}}
+
+        def log_offset(self) -> int:
+            return len(self.logs)
+
+        def scan_log_since(self, offset: int) -> LogEvents:
+            return parse_log_events(self.logs[offset:])
+
+    srv = ThrottledServer()
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        srv.logs += "INFO Prefill throttled\n"
+        body = _completion_stream(content="OK", reasoning="", finish="stop", reasoning_tokens=0)
+        return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    cfg = EnvelopeConfig(
+        burst_ns=[2],
+        contexts=[32_768],
+        staggered_n=0,
+        transport=httpx.MockTransport(handler),
+        probes=_probes(),
+        poll_interval_s=0.1,
+    )
+    pts = run_envelope_track(SPEC, cfg, server=srv, results_root=tmp_path / "results", log=lambda _m: None)
+    assert len(pts) == 1
+    assert pts[0].zone == "throttled"
+    assert pts[0].prefill_throttled_events >= 1
+    assert (tmp_path / "results" / SPEC.id / "envelope.json").is_file()
+

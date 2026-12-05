@@ -137,6 +137,24 @@ def check_envelope(model_id: str, track: str, points: list[dict[str, Any]], rep:
             rep.add("warning", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB (envelope boundary)")
 
 
+def check_envelope_d(model_id: str, points: list[dict[str, Any]], rep: ParityReport) -> None:
+    for p in points:
+        where = f"envelope {p.get('label') or p.get('mode', '?')}"
+        if int(p.get("panics_delta") or 0) > 0:
+            rep.add("error", model_id, "health.panic", f"{where} saw {p['panics_delta']} kernel panic(s)")
+        swap = float(p.get("swap_delta_mb") or 0)
+        if swap > SWAP_HARD_ERROR_MB:
+            rep.add("error", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB")
+        elif swap > SWAP_NOISE_FLOOR_MB and not _is_low_wired_normal_pressure(p):
+            rep.add("error", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB under pressure")
+        elif swap > 0:
+            rep.add("warning", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB (envelope boundary)")
+        rej = int(p.get("prefill_rejected_count") or 0)
+        zone = str(p.get("zone") or "")
+        if rej > 0 or zone in ("rejected", "throttled"):
+            rep.add("warning", model_id, "envelope.boundary", f"{where} hit {zone or 'boundary'} (prefill_rejected={rej})")
+
+
 def _load_dict(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
@@ -199,6 +217,9 @@ def check_parity(results_root: Path | str = "results", model_ids: list[str] | No
                 rep.add("warning", mid, f"{track}.missing", f"{track}.json not found")
             else:
                 check_envelope(mid, track, pts, rep)
+        env_pts = _load(d / "envelope.json")
+        if env_pts is not None:
+            check_envelope_d(mid, env_pts, rep)
 
     if len(fidelity) > 1:
         f_ref = sorted(fidelity)[0]

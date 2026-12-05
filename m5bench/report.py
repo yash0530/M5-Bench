@@ -43,6 +43,7 @@ from m5bench.schema import (
     AgenticTrialResult,
     ConcurrencyPoint,
     ContextPoint,
+    EnvelopePoint,
     ModelCard,
     ModelSpec,
     TurnTelemetry,
@@ -76,9 +77,16 @@ CHART_NAMES = (
     "agentic_failure_taxonomy",
     "quant_fidelity_and_reliability",
 )
+ENVELOPE_CHART_NAME = "joint_subagent_context_envelope"
 
 _NON_MODEL_RESULT_DIRS = {"cards", "charts", "raw", "hardware"}
-_TRACK_FILES = {"A": "concurrency.json", "B": "context.json", "C": "agentic.json", "Q": "fidelity.json"}
+_TRACK_FILES = {
+    "A": "concurrency.json",
+    "B": "context.json",
+    "C": "agentic.json",
+    "Q": "fidelity.json",
+    "D": "envelope.json",
+}
 _LIST_KEYS = ("points", "results", "trials", "steps", "data", "items")
 
 NA = "n/a"
@@ -211,6 +219,10 @@ def load_context(path: Path) -> list[ContextPoint]:
     return [_coerce(ContextPoint, r) for r in _records(path)]
 
 
+def load_envelope(path: Path) -> list[EnvelopePoint]:
+    return [_coerce(EnvelopePoint, r) for r in _records(path)]
+
+
 def load_agentic(path: Path) -> list[AgenticTrialResult]:
     trials = []
     for r in _records(path):
@@ -284,6 +296,7 @@ class ModelBundle:
     context: list[ContextPoint] = field(default_factory=list)
     agentic: list[AgenticTrialResult] = field(default_factory=list)
     fidelity: dict[str, Any] | None = None
+    envelope: list[EnvelopePoint] = field(default_factory=list)
     median_solve_wall_s: float | None = None
     max_healthy_ctx_point: ContextPoint | None = None
 
@@ -298,6 +311,8 @@ class ModelBundle:
             out.append("C")
         if self.fidelity:
             out.append("Q")
+        if self.envelope:
+            out.append("D")
         return out
 
     @property
@@ -344,6 +359,13 @@ class ModelBundle:
                 (str(p.pressure_level or ""),),
             ):
                 return False
+        for p in self.envelope:
+            if _violates(
+                _num(p.swap_delta_mb) or 0.0,
+                _num(p.peak_wired_gb) or 0.0,
+                (str(p.pressure_level_peak or ""),),
+            ):
+                return False
         return True
 
     @property
@@ -366,6 +388,7 @@ class ModelBundle:
             [_num(p.peak_wired_gb) or 0.0 for p in self.concurrency if p.all_ok]
             + [_num(p.peak_wired_gb) or 0.0 for p in self.context if p.ok or not p.stopped_reason]
             + [_num(t.peak_wired_gb) or 0.0 for t in self.agentic]
+            + [_num(p.peak_wired_gb) or 0.0 for p in self.envelope if p.all_ok and not p.stopped_reason]
         )
         return bool(non_stop_wired) and max(non_stop_wired) <= HEALTHY_WIRED_GB
 
@@ -511,7 +534,9 @@ def build_bundle(
     agentic: list[AgenticTrialResult],
     hardware: dict[str, Any],
     fidelity: dict[str, Any] | None = None,
+    envelope: list[EnvelopePoint] | None = None,
 ) -> ModelBundle:
+    envelope_pts = list(envelope or [])
     hot_default = spec.hot_cache_max_size
     conc_default = [p for p in conc if _size_label(p.hot_cache_max_size) == _size_label(hot_default)] or conc
     n1 = sorted(conc_default, key=lambda p: p.n_concurrent)[:1]
@@ -560,6 +585,7 @@ def build_bundle(
         [p.peak_wired_gb for p in conc]
         + [p.peak_wired_gb for p in ctx if p.ok or not p.stopped_reason]
         + [t.peak_wired_gb for t in agentic]
+        + [p.peak_wired_gb for p in envelope_pts if p.all_ok and not p.stopped_reason]
         + ([fidelity.get("peak_wired_gb")] if fidelity else [])
     ) or 0.0
     swap = sum(
@@ -568,6 +594,7 @@ def build_bundle(
             [p.swap_delta_mb for p in conc]
             + [p.swap_delta_mb for p in ctx]
             + [t.swap_delta_mb for t in agentic]
+            + [p.swap_delta_mb for p in envelope_pts]
             + ([fidelity.get("swap_delta_mb")] if fidelity else [])
         )
     )
@@ -577,6 +604,7 @@ def build_bundle(
             [p.panics_delta for p in conc]
             + [p.panics_delta for p in ctx]
             + [t.panics_delta for t in agentic]
+            + [p.panics_delta for p in envelope_pts]
             + ([fidelity.get("panics_delta")] if fidelity else [])
         )
     )
@@ -635,6 +663,7 @@ def build_bundle(
         context=ctx,
         agentic=agentic,
         fidelity=fidelity,
+        envelope=envelope_pts,
         median_solve_wall_s=_median(t.wall_s for t in passed),
         max_healthy_ctx_point=ctx_best,
     )
@@ -659,7 +688,8 @@ def collect_bundles(models_dir: Path, results_dir: Path, hardware: dict[str, Any
         ctx = load_context(mdir / _TRACK_FILES["B"])
         agentic = load_agentic(mdir / _TRACK_FILES["C"])
         fidelity = _read_dict(mdir / _TRACK_FILES["Q"])
-        if not (conc or ctx or agentic or fidelity):
+        envelope = load_envelope(mdir / _TRACK_FILES["D"])
+        if not (conc or ctx or agentic or fidelity or envelope):
             continue  # spec exists but nothing measured yet
         if mid in specs:
             spec, raw = specs[mid]
@@ -667,7 +697,7 @@ def collect_bundles(models_dir: Path, results_dir: Path, hardware: dict[str, Any
             log.warning("No models/%s.toml found; using placeholder spec for card.", mid)
             spec, raw = ModelSpec(id=mid, repo_id="unknown", model_path=""), {}
         hw = hardware if hardware is not None else (_read_dict(mdir / "hardware.json") or global_hw or {})
-        bundles.append(build_bundle(spec, raw, conc, ctx, agentic, hw, fidelity=fidelity))
+        bundles.append(build_bundle(spec, raw, conc, ctx, agentic, hw, fidelity=fidelity, envelope=envelope))
 
     # Populate Track Q cross-quant KL & Top-1 agreement against highest-bit reference (preferring oQ8e)
     with_fid = [b for b in bundles if b.fidelity]
@@ -877,6 +907,37 @@ def card_tables(b: ModelBundle) -> list[Table]:
                 ],
             )
         )
+    if b.envelope:
+        env_rows = []
+        for p in sorted(b.envelope, key=lambda p: (p.mode, p.n_sessions, p.max_in_flight, p.context_tokens)):
+            env_rows.append([
+                p.mode,
+                p.prefix_mode,
+                str(p.n_sessions),
+                str(p.max_in_flight),
+                _ctx_label(p.context_tokens),
+                f"{p.ok_requests}/{p.total_requests}",
+                p.zone,
+                str(p.hot_cache_evictions),
+                str(p.ssd_loads),
+                _f(p.round1_ttft_p50_s, suffix=" s"),
+                _f(p.round2_ttft_p50_s, suffix=" s"),
+                _f(p.round2_ttft_p95_s, suffix=" s"),
+                _f(p.round2_cached_frac_mean, "{:.1%}") if _num(p.round2_cached_frac_mean) is not None else NA,
+                _f(p.peak_wired_gb, "{:.1f}"),
+                _f(p.swap_delta_mb, "{:.0f}"),
+            ])
+        tables.append(
+            Table(
+                "Joint Subagent × Context Envelope (Track D)",
+                [
+                    "Mode", "Prefix", "Sessions", "In-flight", "Context", "OK", "Zone",
+                    "Hot evictions", "SSD loads", "R1 TTFT p50", "R2 TTFT p50", "R2 TTFT p95",
+                    "R2 cached", "Peak wired GB", "Swap MB",
+                ],
+                env_rows,
+            )
+        )
     if q:
         cats: dict[str, list[bool]] = {}
         for t in b.agentic:
@@ -1069,6 +1130,9 @@ def render_leaderboard_md(bundles: Sequence[ModelBundle], generated: str, chart_
         if name == "quant_fidelity_and_reliability" and not has_v2_chart:
             continue
         out.append(f"![{name}]({chart_rel}/{name}.png)")
+        out.append("")
+    if any(b.envelope for b in bundles):
+        out.append(f"![{ENVELOPE_CHART_NAME}]({chart_rel}/{ENVELOPE_CHART_NAME}.png)")
         out.append("")
     out += ["## Model Cards", ""]
     out += [f"- [`{b.card.model_id}`](cards/{b.card.model_id}.md): {b.card.verdict}" for b in leaderboard_order(bundles)]
@@ -1433,6 +1497,96 @@ def chart_fidelity_reliability(bundles: Sequence[ModelBundle], charts_dir: Path)
         return _save(fig, charts_dir, "quant_fidelity_and_reliability")
 
 
+def chart_envelope(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
+    plt = _plt()
+    zone_codes = {"hot_ram": 0, "ssd_spill": 1, "throttled": 2, "rejected": 3, "unsafe": 4}
+    zone_short = {"hot_ram": "HOT", "ssd_spill": "SSD", "throttled": "THR", "rejected": "REJ", "unsafe": "UNSAFE"}
+    zone_colors = ["#2ca02c", "#1f77b4", "#ff7f0e", "#9467bd", "#d62728"]
+
+    with plt.rc_context(_STYLE):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 5.4), gridspec_kw={"width_ratios": [1.15, 1.0]})
+        pts = [b for b in bundles if b.envelope]
+        if not pts:
+            _placeholder(ax1, "No Track D (envelope) results yet")
+            _placeholder(ax2, "No Track D (envelope) results yet")
+        else:
+            from matplotlib.colors import ListedColormap
+
+            contexts = sorted({p.context_tokens for b in pts for p in b.envelope})
+            series_keys: list[tuple[str, str, int, int]] = []
+            for b in pts:
+                seen_for_b = sorted({(p.mode, p.n_sessions, p.max_in_flight) for p in b.envelope})
+                for mode, n_sess, m_fly in seen_for_b:
+                    series_keys.append((b.card.model_id, mode, n_sess, m_fly))
+
+            grid = [[-1 for _ in contexts] for _ in series_keys]
+            annots = [["" for _ in contexts] for _ in series_keys]
+            lookup_by_model = {b.card.model_id: {(p.mode, p.n_sessions, p.max_in_flight, p.context_tokens): p for p in b.envelope} for b in pts}
+
+            for r_idx, (mid, mode, n_sess, m_fly) in enumerate(series_keys):
+                lkp = lookup_by_model[mid]
+                for c_idx, ctx in enumerate(contexts):
+                    pt = lkp.get((mode, n_sess, m_fly, ctx))
+                    if pt is None:
+                        continue
+                    grid[r_idx][c_idx] = zone_codes.get(pt.zone, 3)
+                    short = zone_short.get(pt.zone, pt.zone[:3].upper())
+                    annots[r_idx][c_idx] = f"{short}\n{pt.peak_wired_gb:.0f}G"
+
+            import numpy as np
+            arr = np.ma.masked_where(np.array(grid) < 0, np.array(grid))
+            cmap = ListedColormap(zone_colors).with_extremes(bad="#eeeeee")
+            ax1.imshow(arr, cmap=cmap, vmin=0, vmax=4, aspect="auto")
+            for r_idx in range(len(series_keys)):
+                for c_idx in range(len(contexts)):
+                    txt = annots[r_idx][c_idx]
+                    if txt:
+                        ax1.text(c_idx, r_idx, txt, ha="center", va="center", fontsize=7.5, color="white", fontweight="bold")
+            ax1.set_xticks(range(len(contexts)))
+            ax1.set_xticklabels([_ctx_label(c) for c in contexts])
+            ax1.set_yticks(range(len(series_keys)))
+            ax1.set_yticklabels([f"{mid.rsplit('-', 1)[-1]} {mode} N{n}:M{m}" for mid, mode, n, m in series_keys], fontsize=8)
+            ax1.set_xlabel("Context depth (tokens)")
+            ax1.set_title("2D N × Context Operating Zone Matrix")
+            ax1.grid(False)
+
+            cols = _colors(len(pts))
+            all_ctx: set[int] = set()
+            for b, col in zip(pts, cols):
+                qname = b.card.quant or b.card.model_id
+                stag_groups = sorted({p.max_in_flight for p in b.envelope if p.mode == "staggered"})
+                for m_idx, m_fly in enumerate(stag_groups):
+                    ser = sorted((p for p in b.envelope if p.mode == "staggered" and p.max_in_flight == m_fly and p.round2_ttft_p50_s > 0), key=lambda p: p.context_tokens)
+                    if not ser:
+                        continue
+                    xs = [p.context_tokens for p in ser]
+                    all_ctx.update(xs)
+                    ls = "-" if m_idx == 0 else "--"
+                    ax2.plot(xs, [p.round2_ttft_p50_s for p in ser], ls, marker="o", color=col, label=f"{qname} stag M={m_fly} p50")
+                    ax2.scatter(xs, [p.round2_ttft_p95_s for p in ser], marker="^", color=col, alpha=0.6, s=36)
+                burst_ser = sorted((p for p in b.envelope if p.mode == "burst" and p.n_sessions == 4 and p.round2_ttft_p50_s > 0), key=lambda p: p.context_tokens)
+                if burst_ser:
+                    xs = [p.context_tokens for p in burst_ser]
+                    all_ctx.update(xs)
+                    ax2.plot(xs, [p.round2_ttft_p50_s for p in burst_ser], ":", marker="s", color=col, alpha=0.8, label=f"{qname} burst N=4 p50")
+            ticks = sorted(t for t in all_ctx if t > 0)
+            if ticks:
+                ax2.set_xscale("log", base=2)
+                ax2.set_xticks(ticks)
+                ax2.set_xticklabels([_ctx_label(t) for t in ticks])
+                ax2.minorticks_off()
+            ax2.set_xlabel("Context depth (tokens)")
+            ax2.set_ylabel("Round-2 TTFT (s)")
+            ax2.set_title("Round-2 SSD-Spill Reload TTFT (p50 lines, p95 triangles)")
+            if ax2.get_legend_handles_labels()[0]:
+                ax2.legend(loc="upper left", fontsize=7.5)
+            else:
+                _placeholder(ax2, "No Round-2 TTFT samples recorded")
+        fig.suptitle("Track D: Joint Subagent × Context Envelope & Staggered SSD-Spill", fontweight="bold")
+        fig.tight_layout()
+        return _save(fig, charts_dir, ENVELOPE_CHART_NAME)
+
+
 def generate_charts(bundles: Sequence[ModelBundle], charts_dir: Path) -> dict[str, Path]:
     charts_dir.mkdir(parents=True, exist_ok=True)
     fns: dict[str, Callable[[Sequence[ModelBundle], Path], Path]] = {
@@ -1443,6 +1597,8 @@ def generate_charts(bundles: Sequence[ModelBundle], charts_dir: Path) -> dict[st
     }
     if any(b.fidelity is not None or (b.card.trials_per_task or 0) > 1 for b in bundles):
         fns["quant_fidelity_and_reliability"] = chart_fidelity_reliability
+    if any(b.envelope for b in bundles):
+        fns[ENVELOPE_CHART_NAME] = chart_envelope
     return {name: fn(bundles, charts_dir) for name, fn in fns.items()}
 
 
@@ -1511,6 +1667,7 @@ def render_html(bundles: Sequence[ModelBundle], charts: dict[str, Path], generat
         "context_health_envelope": "Peak wired memory, cold prefill and decode retention vs context depth.",
         "agentic_failure_taxonomy": "Outcome taxonomy and per-category pass rate for Track C trials.",
         "quant_fidelity_and_reliability": "Track C Pass@1 ± 95% CI, multi-trial Pass^k consistency, Track Q greedy exact match, and logit KL drift vs reference.",
+        ENVELOPE_CHART_NAME: "Joint N × Context operating zones (hot RAM, SSD spill, throttled, rejected, unsafe) and Round-2 SSD-spill reload TTFT.",
     }
     hw = _hardware_str(bundles[0].card.hardware) if bundles else "unknown"
     ordered = leaderboard_order(bundles)
@@ -1526,7 +1683,7 @@ def render_html(bundles: Sequence[ModelBundle], charts: dict[str, Path], generat
         f"<div class='rec'>{_lines_to_html(recommend(bundles)[1])}</div>",
         "<h2 id='charts'>Charts</h2>",
     ]
-    for name in CHART_NAMES:
+    for name in list(CHART_NAMES) + [ENVELOPE_CHART_NAME]:
         p = charts.get(name)
         if p is None or not p.is_file():
             continue
