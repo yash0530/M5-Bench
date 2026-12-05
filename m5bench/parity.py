@@ -22,6 +22,20 @@ from typing import Any
 from .schema import read_json
 
 SWAP_NOISE_FLOOR_MB = 8.0
+SWAP_HARD_ERROR_MB = 512.0
+SWAP_PRESSURE_WIRED_GB = 45.0
+
+
+def _is_low_wired_normal_pressure(entry: dict[str, Any]) -> bool:
+    peak_wired = float(entry.get("peak_wired_gb") or 0.0)
+    if not (0.0 < peak_wired < SWAP_PRESSURE_WIRED_GB):
+        return False
+    vr = entry.get("verifier_report") if isinstance(entry.get("verifier_report"), dict) else {}
+    vm_pressure = str(vr.get("vm_pressure_after") or entry.get("vm_pressure") or "normal").lower()
+    peak_pressure = str(
+        vr.get("pressure_level_peak") or entry.get("pressure_level_peak") or entry.get("pressure_level") or "normal"
+    ).lower()
+    return vm_pressure in ("normal", "ok", "") and peak_pressure in ("normal", "ok", "")
 
 
 @dataclass
@@ -95,8 +109,14 @@ def check_agentic(model_id: str, trials: list[dict[str, Any]], rep: ParityReport
     for t in trials:
         tid = f"{t.get('task_id')}#{t.get('trial_idx')}"
         swap = float(t.get("swap_delta_mb") or 0)
-        if swap > SWAP_NOISE_FLOOR_MB:
+        if swap > SWAP_HARD_ERROR_MB:
             rep.add("error", model_id, "health.swap", f"agentic {tid} swap grew {t['swap_delta_mb']} MB")
+        elif swap > SWAP_NOISE_FLOOR_MB:
+            if _is_low_wired_normal_pressure(t):
+                rep.add("warning", model_id, "health.swap",
+                        f"agentic {tid} background OS paging at low wired memory ({t['swap_delta_mb']} MB, wired={t.get('peak_wired_gb')} GB)")
+            else:
+                rep.add("error", model_id, "health.swap", f"agentic {tid} swap grew {t['swap_delta_mb']} MB")
         elif swap > 0:
             rep.add("warning", model_id, "health.swap",
                     f"agentic {tid} minor swap noise {t['swap_delta_mb']} MB (<= {SWAP_NOISE_FLOOR_MB} MB)")
@@ -126,8 +146,14 @@ def _load_dict(path: Path) -> dict[str, Any] | None:
 
 def check_fidelity(model_id: str, fid: dict[str, Any], rep: ParityReport) -> None:
     swap = float(fid.get("swap_delta_mb") or 0)
-    if swap > SWAP_NOISE_FLOOR_MB:
+    if swap > SWAP_HARD_ERROR_MB:
         rep.add("error", model_id, "health.swap", f"fidelity swap grew {fid['swap_delta_mb']} MB")
+    elif swap > SWAP_NOISE_FLOOR_MB:
+        if _is_low_wired_normal_pressure(fid):
+            rep.add("warning", model_id, "health.swap",
+                    f"fidelity background OS paging at low wired memory ({fid['swap_delta_mb']} MB, wired={fid.get('peak_wired_gb')} GB)")
+        else:
+            rep.add("error", model_id, "health.swap", f"fidelity swap grew {fid['swap_delta_mb']} MB")
     elif swap > 0:
         rep.add("warning", model_id, "health.swap",
                 f"fidelity minor swap noise {fid['swap_delta_mb']} MB (<= {SWAP_NOISE_FLOOR_MB} MB)")

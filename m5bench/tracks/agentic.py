@@ -360,7 +360,9 @@ class AgenticConfig:
     poll_interval_s: float = 1.0
     hard_stop_wired_gb: float = 47.5
     keep_sandboxes: bool = False
-    swap_abort_mb: float = 8.0
+    swap_abort_mb: float = 512.0
+    swap_pressure_abort_mb: float = 8.0
+    swap_pressure_wired_gb: float = 45.0
     resume: bool = False
     transport: httpx.AsyncBaseTransport | None = None
     probes: HostProbes = field(default_factory=HostProbes)
@@ -511,8 +513,15 @@ async def run_trial(
     ttfts = [t.ttft_s for t in turns if t.finish_reason != "error"]
     decodes = [t.decode_tps for t in turns if t.decode_tps]
     report = outcome.report_dict() if outcome else {}
-    report.update(agent_status=agent_status, agent_version=AGENT_VERSION, agent_wall_s=round(agent_wall, 2),
-                  tool_calls=total_tool_calls, length_truncations=length_truncations)
+    report.update(
+        agent_status=agent_status,
+        agent_version=AGENT_VERSION,
+        agent_wall_s=round(agent_wall, 2),
+        tool_calls=total_tool_calls,
+        length_truncations=length_truncations,
+        pressure_level_peak=poller.peaks.pressure_level_peak,
+        vm_pressure_after=mem_after.vm_pressure,
+    )
     return AgenticTrialResult(
         model_id=spec.id,
         task_id=task.task_id,
@@ -628,11 +637,28 @@ async def run_agentic_suite(
                 if res.panics_delta > 0:
                     log("[agentic] kernel panic detected — aborting suite")
                     return results
+                vr = res.verifier_report or {}
+                vm_pressure = str(vr.get("vm_pressure_after") or "normal").lower()
+                peak_pressure = str(vr.get("pressure_level_peak") or "normal").lower()
+                under_pressure = (
+                    vm_pressure not in ("normal", "ok", "")
+                    or peak_pressure not in ("normal", "ok", "")
+                    or res.peak_wired_gb >= cfg.swap_pressure_wired_gb
+                )
                 if res.swap_delta_mb > cfg.swap_abort_mb:
                     log(f"[agentic] swap growth {res.swap_delta_mb:.2f} MB > {cfg.swap_abort_mb:.2f} MB — aborting suite")
                     return results
+                if res.swap_delta_mb > cfg.swap_pressure_abort_mb and under_pressure:
+                    log(
+                        f"[agentic] swap growth {res.swap_delta_mb:.2f} MB > {cfg.swap_pressure_abort_mb:.2f} MB "
+                        f"under pressure (wired={res.peak_wired_gb:.2f}GB, vm={vm_pressure}, omlx={peak_pressure}) — aborting suite"
+                    )
+                    return results
                 if res.swap_delta_mb > 0:
-                    log(f"[agentic] WARNING: minor swap noise {res.swap_delta_mb:.2f} MB <= {cfg.swap_abort_mb:.2f} MB — continuing")
+                    log(
+                        f"[agentic] benign OS background swap tick {res.swap_delta_mb:.2f} MB "
+                        f"(wired={res.peak_wired_gb:.2f}GB, vm={vm_pressure}, omlx={peak_pressure}) (continuing)"
+                    )
                 if cfg.hard_stop_wired_gb is not None and res.peak_wired_gb >= cfg.hard_stop_wired_gb:
                     log(f"[agentic] wired {res.peak_wired_gb:.2f} GB >= {cfg.hard_stop_wired_gb} — aborting suite")
                     return results

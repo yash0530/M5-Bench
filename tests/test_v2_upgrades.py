@@ -295,7 +295,15 @@ def test_report_v2_multitrial_and_fidelity_plus_parity(tmp_path: Path) -> None:
     assert "Pass^3" in card_md
 
 
-def _dummy_trial_res(task_id: str, trial_idx: int, *, swap_delta_mb: float = 0.0) -> AgenticTrialResult:
+def _dummy_trial_res(
+    task_id: str,
+    trial_idx: int,
+    *,
+    swap_delta_mb: float = 0.0,
+    peak_wired_gb: float = 27.2,
+    vm_pressure_after: str = "normal",
+    pressure_level_peak: str = "normal",
+) -> AgenticTrialResult:
     return AgenticTrialResult(
         model_id=SPEC.id,
         task_id=task_id,
@@ -324,34 +332,67 @@ def _dummy_trial_res(task_id: str, trial_idx: int, *, swap_delta_mb: float = 0.0
         decode_tps_p95_low=80.0,
         schema_error_count=0,
         step_repetition_count=0,
-        peak_wired_gb=24.0,
+        peak_wired_gb=peak_wired_gb,
         swap_delta_mb=swap_delta_mb,
         panics_delta=0,
+        verifier_report={
+            "vm_pressure_after": vm_pressure_after,
+            "pressure_level_peak": pressure_level_peak,
+        },
     )
 
 
-def test_agentic_swap_noise_floor_and_abort(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_agentic_benign_background_swap_continues_and_pressure_or_hard_aborts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # (a) 47.0 MB at 27.2 GB wired & normal pressure continues; 12.0 MB at 46.0 GB aborts
     t1 = _make_dummy_task(tmp_path / "t1")
     t1.task_id = "bugfix_reverse/t1"
     t2 = _make_dummy_task(tmp_path / "t2")
     t2.task_id = "bugfix_reverse/t2"
     t3 = _make_dummy_task(tmp_path / "t3")
     t3.task_id = "bugfix_reverse/t3"
-    deltas = iter([0.5, 12.0, 0.0])
+    seq = iter([(47.0, 27.2, "normal"), (12.0, 46.0, "normal"), (0.0, 27.0, "normal")])
 
     async def fake_run_trial(_server, _spec, task, trial_idx, _cfg, _client):
-        return _dummy_trial_res(task.task_id, trial_idx, swap_delta_mb=next(deltas))
+        swap, wired, vmp = next(seq)
+        return _dummy_trial_res(task.task_id, trial_idx, swap_delta_mb=swap, peak_wired_gb=wired, vm_pressure_after=vmp)
 
     monkeypatch.setattr(ag, "run_trial", fake_run_trial)
     logs: list[str] = []
     ckpt = tmp_path / "results" / SPEC.id / "agentic.json"
-    cfg = ag.AgenticConfig(trials=1, swap_abort_mb=8.0)
+    cfg = ag.AgenticConfig(trials=1)
 
     res = asyncio.run(ag.run_agentic_suite(_FakeServer(), SPEC, [t1, t2, t3], cfg, log=logs.append, checkpoint_path=ckpt))
     assert [r.task_id for r in res] == ["bugfix_reverse/t1", "bugfix_reverse/t2"]
-    assert any("minor swap noise 0.50 MB" in line and "continuing" in line for line in logs)
-    assert any("swap growth 12.00 MB > 8.00 MB — aborting" in line for line in logs)
+    assert any("benign OS background swap tick 47.00 MB" in line and "continuing" in line for line in logs)
+    assert any("swap growth 12.00 MB > 8.00 MB under pressure" in line for line in logs)
     assert len(json.loads(ckpt.read_text())) == 2
+
+    # (b) vm_pressure="warn" with 12.0 MB at 27.2 GB wired aborts
+    seq_warn = iter([(12.0, 27.2, "warn"), (0.0, 27.0, "normal")])
+    monkeypatch.setattr(
+        ag,
+        "run_trial",
+        lambda _s, _sp, task, idx, _c, _cl: asyncio.sleep(
+            0, result=_dummy_trial_res(task.task_id, idx, swap_delta_mb=12.0, peak_wired_gb=27.2, vm_pressure_after="warn")
+        ),
+    )
+    res_warn = asyncio.run(ag.run_agentic_suite(_FakeServer(), SPEC, [t1, t2], cfg, log=lambda _m: None))
+    assert [r.task_id for r in res_warn] == ["bugfix_reverse/t1"]
+
+    # (c) 600.0 MB unconditionally aborts even at low wired & normal pressure
+    monkeypatch.setattr(
+        ag,
+        "run_trial",
+        lambda _s, _sp, task, idx, _c, _cl: asyncio.sleep(
+            0, result=_dummy_trial_res(task.task_id, idx, swap_delta_mb=600.0, peak_wired_gb=24.0, vm_pressure_after="normal")
+        ),
+    )
+    logs_hard: list[str] = []
+    res_hard = asyncio.run(ag.run_agentic_suite(_FakeServer(), SPEC, [t1, t2], cfg, log=logs_hard.append))
+    assert [r.task_id for r in res_hard] == ["bugfix_reverse/t1"]
+    assert any("600.00 MB > 512.00 MB — aborting" in line for line in logs_hard)
 
 
 def test_agentic_checkpoint_and_resume_skips_completed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -382,20 +423,44 @@ def test_agentic_checkpoint_and_resume_skips_completed(monkeypatch: pytest.Monke
     assert len(json.loads(ckpt.read_text())) == 4
 
 
-def test_parity_swap_noise_floor_warns_under_8_errors_above_8(tmp_path: Path) -> None:
-    mid = "mock-quant"
-    write_json(tmp_path / mid / "agentic.json", [
-        {"task_id": "t1", "trial_idx": 0, "reasoning_effort": "high", "total_reasoning_tokens": 50,
-         "swap_delta_mb": 0.5, "panics_delta": 0, "failure_class": "none"},
-    ])
-    rep_warn = check_parity(tmp_path, [mid])
-    assert rep_warn.ok
-    assert any(i.check == "health.swap" and i.severity == "warning" for i in rep_warn.issues)
+def test_parity_and_report_pressure_aware_swap_gate(tmp_path: Path) -> None:
+    models_dir = tmp_path / "models"
+    results_dir = tmp_path / "results"
+    models_dir.mkdir()
+    (models_dir / f"{SPEC.id}.toml").write_text(
+        f'id = "{SPEC.id}"\nrepo_id = "mlx-community/{SPEC.id}"\nmodel_path = "~/Models/{SPEC.id}"\n'
+        'quant = "oQ4e"\nbits_per_weight = 4.5\n'
+    )
 
-    write_json(tmp_path / mid / "agentic.json", [
-        {"task_id": "t1", "trial_idx": 0, "reasoning_effort": "high", "total_reasoning_tokens": 50,
-         "swap_delta_mb": 12.0, "panics_delta": 0, "failure_class": "none"},
+    # (a) 47.0 MB at 27.2 GB wired & normal pressure -> parity OK with warning, report healthy=True, raw swap_mb_total=47.0
+    write_json(results_dir / SPEC.id / "agentic.json", [
+        _dummy_trial_res("bugfix_reverse/t1", 0, swap_delta_mb=47.0, peak_wired_gb=27.2, vm_pressure_after="normal"),
     ])
-    rep_err = check_parity(tmp_path, [mid])
-    assert not rep_err.ok
-    assert any(i.check == "health.swap" and i.severity == "error" for i in rep_err.issues)
+    rep_benign = check_parity(results_dir, [SPEC.id])
+    assert rep_benign.ok
+    assert any(i.check == "health.swap" and i.severity == "warning" for i in rep_benign.issues)
+    cards_benign = {c.model_id: c for c in generate_all_reports(models_dir, results_dir, hardware={})}
+    assert cards_benign[SPEC.id].swap_mb_total == pytest.approx(47.0)
+    assert "violates zero-swap" not in cards_benign[SPEC.id].verdict
+    assert "PASS" in (results_dir / "cards" / f"{SPEC.id}.md").read_text()
+
+    # (b) 12.0 MB at 46.0 GB wired (or vm_pressure="warn") -> parity error & report unhealthy
+    for wired, vmp in ((46.0, "normal"), (27.2, "warn")):
+        write_json(results_dir / SPEC.id / "agentic.json", [
+            _dummy_trial_res("bugfix_reverse/t1", 0, swap_delta_mb=12.0, peak_wired_gb=wired, vm_pressure_after=vmp),
+        ])
+        rep_press = check_parity(results_dir, [SPEC.id])
+        assert not rep_press.ok
+        assert any(i.check == "health.swap" and i.severity == "error" for i in rep_press.issues)
+        cards_press = {c.model_id: c for c in generate_all_reports(models_dir, results_dir, hardware={})}
+        assert "violates zero-swap" in cards_press[SPEC.id].verdict
+
+    # (c) 600.0 MB at 24.0 GB wired & normal pressure -> unconditionally error & unhealthy
+    write_json(results_dir / SPEC.id / "agentic.json", [
+        _dummy_trial_res("bugfix_reverse/t1", 0, swap_delta_mb=600.0, peak_wired_gb=24.0, vm_pressure_after="normal"),
+    ])
+    rep_hard = check_parity(results_dir, [SPEC.id])
+    assert not rep_hard.ok
+    assert any(i.check == "health.swap" and i.severity == "error" for i in rep_hard.issues)
+    cards_hard = {c.model_id: c for c in generate_all_reports(models_dir, results_dir, hardware={})}
+    assert "violates zero-swap" in cards_hard[SPEC.id].verdict

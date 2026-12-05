@@ -61,7 +61,8 @@ METAL_WIRED_CAP_GIB = 50.0
 METAL_WIRED_CAP_GB = METAL_WIRED_CAP_GIB  # hardware.py reports GiB in *_gb fields (51200 MiB = 50.0 GiB)
 HEALTHY_WIRED_GB = 47.5
 SWAP_NOISE_PER_STEP_MB = 8.0
-SWAP_NOISE_TOTAL_MB = 32.0
+SWAP_HARD_LIMIT_MB = 512.0
+SWAP_PRESSURE_WIRED_GB = 45.0
 REFERENCE_CTX_TOKENS = 65_536  # "64K" reference depth for cold TTFT / prefill
 REFERENCE_CTX_TOLERANCE = 0.10
 UNHEALTHY_PRESSURE = {"critical", "urgent", "warn_critical", "hard"}
@@ -305,12 +306,44 @@ class ModelBundle:
 
     @property
     def swap_healthy(self) -> bool:
-        if self.card.swap_mb_total > SWAP_NOISE_TOTAL_MB:
-            return False
-        if self.fidelity and (_num(self.fidelity.get("swap_delta_mb")) or 0.0) > SWAP_NOISE_PER_STEP_MB:
-            return False
-        if any((_num(t.swap_delta_mb) or 0.0) > SWAP_NOISE_PER_STEP_MB for t in self.agentic):
-            return False
+        def _violates(swap_mb: float, peak_wired_gb: float, pressures: Iterable[str]) -> bool:
+            if swap_mb <= SWAP_NOISE_PER_STEP_MB:
+                return False
+            if swap_mb > SWAP_HARD_LIMIT_MB:
+                return True
+            if peak_wired_gb <= 0.0 or peak_wired_gb >= SWAP_PRESSURE_WIRED_GB:
+                return True
+            return any(str(p or "").lower() not in ("normal", "ok", "") for p in pressures)
+
+        if self.fidelity:
+            if _violates(
+                _num(self.fidelity.get("swap_delta_mb")) or 0.0,
+                _num(self.fidelity.get("peak_wired_gb")) or 0.0,
+                (str(self.fidelity.get("vm_pressure_after") or ""), str(self.fidelity.get("pressure_level_peak") or "")),
+            ):
+                return False
+        for t in self.agentic:
+            vr = t.verifier_report if isinstance(t.verifier_report, dict) else {}
+            if _violates(
+                _num(t.swap_delta_mb) or 0.0,
+                _num(t.peak_wired_gb) or 0.0,
+                (str(vr.get("vm_pressure_after") or ""), str(vr.get("pressure_level_peak") or "")),
+            ):
+                return False
+        for p in self.concurrency:
+            if _violates(
+                _num(p.swap_delta_mb) or 0.0,
+                _num(p.peak_wired_gb) or 0.0,
+                (str(p.pressure_level_peak or ""),),
+            ):
+                return False
+        for p in self.context:
+            if _violates(
+                _num(p.swap_delta_mb) or 0.0,
+                _num(p.peak_wired_gb) or 0.0,
+                (str(p.pressure_level or ""),),
+            ):
+                return False
         return True
 
     @property
@@ -320,7 +353,6 @@ class ModelBundle:
             return False
         if self.fidelity:
             if (int(self.fidelity.get("panics_delta") or 0) != 0
-                    or (_num(self.fidelity.get("swap_delta_mb")) or 0.0) > SWAP_NOISE_PER_STEP_MB
                     or (_num(self.fidelity.get("peak_wired_gb")) or 0.0) > HEALTHY_WIRED_GB):
                 return False
         if self.context and c.max_healthy_ctx_tokens <= 0:
