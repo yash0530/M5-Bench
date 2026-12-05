@@ -1,0 +1,52 @@
+[
+  {
+    "model_id": "qwen4-35b-a3b-oq8e",
+    "target_tokens": 64000,
+    "label": "64K",
+    "actual_prompt_tokens": 76062,
+    "ok": true,
+    "stopped_reason": "",
+    "recall_hits": 3,
+    "recall_total": 3,
+    "matched_tokens": [
+      "PELICAN-8613",
+      "KESTREL-4175",
+      "PLOVER-2617"
+    ],
+    "cold_ttft_s": 29.772,
+    "cold_prefill_tps": 2554.82,
+    "warm_ttft_s": 1.05,
+    "warm_cached_tokens": 76058,
+    "warm_cached_frac": 0.9986,
+    "warm_decode_tps": 63.07,
+    "decode_retention_vs_64k": 1.0,
+    "peak_wired_gb": 45.28,
+    "free_gb_min": 0.1,
+    "swap_delta_mb": 0.0,
+    "pressure_level": "soft",
+    "panics_delta": 0
+  },
+  {
+    "model_id": "qwen4-35b-a3b-oq8e",
+    "target_tokens": 128000,
+    "label": "128K",
+    "actual_prompt_tokens": 0,
+    "ok": false,
+    "stopped_reason": "projected_wired_gb=48.60",
+    "recall_hits": 0,
+    "recall_total": 3,
+    "matched_tokens": [],
+    "cold_ttft_s": 0.0,
+    "cold_prefill_tps": 0.0,
+    "warm_ttft_s": null,
+    "warm_cached_tokens": 0,
+    "warm_cached_frac": 0.0,
+    "warm_decode_tps": null,
+    "decode_retention_vs_64k": null,
+    "peak_wired_gb": 0.0,
+    "free_gb_min": 0.0,
+    "swap_delta_mb": 0.0,
+    "pressure_level": "normal",
+    "panics_delta": 0
+  }
+]

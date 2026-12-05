@@ -4,7 +4,7 @@
 
 M5-Bench combines a Terminal-Bench 2.0–style task suite (with FrontierCode 2.0 verification) with low-level oMLX telemetry: KV-cache purges, wired memory, swap and kernel panics. Each model gets one publishable **Model Card**, and the reporter answers one question: *which configuration should I run on this machine?*
 
-> Status: `v0.1.0` (scaffold and harness) in progress. See [`docs/PROGRESS.md`](docs/PROGRESS.md).
+> Status: **`v1.0.0` published** — 4-quant Qwen4-35B-A3B empirical sweep (`oQ4e`/`oQ5e`/`oQ6e`/`oQ8e`) complete (`PARITY: OK`, `0 MB` swap, `0` kernel panics). Read **[`PAPER.md`](PAPER.md)** ([LaTeX](docs/paper.tex)), **[`results/LEADERBOARD.md`](results/LEADERBOARD.md)**, and **[`results/REPORT.html`](results/REPORT.html)** (`docs/PROGRESS.md`).
 
 ---
 

@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "models": [
+    "qwen4-35b-a3b-oq4e",
+    "qwen4-35b-a3b-oq5e",
+    "qwen4-35b-a3b-oq6e",
+    "qwen4-35b-a3b-oq8e"
+  ],
+  "errors": [],
+  "warnings": []
+}

@@ -376,7 +376,7 @@ def _resident_weights_gb(spec: ModelSpec, raw: dict[str, Any], conc: list[Concur
     explicit = _num(raw.get("resident_weights_gb"))
     if explicit is not None:
         return explicit
-    m = re.search(r"([\d.]+)\s*GB\s+resident", spec.notes or "", re.IGNORECASE)
+    m = re.search(r"([\d.]+)\s*GB\s+(?:wired\s+)?resident", spec.notes or "", re.IGNORECASE)
     if m:
         try:
             return float(m.group(1))
@@ -980,12 +980,26 @@ def chart_pareto(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
             cols = _colors(len(pts))
             solve = [b.median_solve_wall_s or 0.0 for b in pts]
             smax = max(solve) or 1.0
+            # Sort left-to-right and stagger callouts so adjacent points never collide.
+            order_idx = {b.card.model_id: idx for idx, b in enumerate(sorted(pts, key=lambda item: (item.card.peak_wired_gb, -item.card.pass_at_1)))}
+            offsets = [(-16, 22, "right"), (16, 20, "left"), (-14, -28, "right"), (14, -24, "left")]
             for b, col, sv in zip(pts, cols, solve):
                 x, y = b.card.peak_wired_gb, b.card.pass_at_1 * 100
                 size = 120 + 900 * (sv / smax)
                 ax.scatter(x, y, s=size, color=col, alpha=0.55, edgecolor="black", linewidth=0.8, zorder=3)
-                label = f"{b.card.model_id}\n{b.card.quant}" + (f" | median solve {sv:.0f}s" if sv else "")
-                ax.annotate(label, (x, y), xytext=(8, 8), textcoords="offset points", fontsize=8, zorder=4)
+                dx, dy, ha = offsets[order_idx[b.card.model_id] % len(offsets)]
+                label = f"{b.card.model_id}\n{b.card.quant}" + (f" | {sv:.0f}s solve" if sv else "")
+                ax.annotate(
+                    label,
+                    (x, y),
+                    xytext=(dx, dy),
+                    textcoords="offset points",
+                    ha=ha,
+                    va="center",
+                    fontsize=8,
+                    arrowprops=dict(arrowstyle="-", color="#666666", lw=0.7),
+                    zorder=4,
+                )
             # Pareto frontier: minimise memory, maximise quality.
             frontier, best = [], -math.inf
             for b in sorted(pts, key=lambda b: (b.card.peak_wired_gb, -b.card.pass_at_1)):
@@ -999,9 +1013,9 @@ def chart_pareto(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
             ax.axvline(METAL_WIRED_CAP_GB, color="#d62728", linestyle="-.", linewidth=1.3,
                        label=f"{METAL_WIRED_CAP_GIB:.0f} GiB Metal wired cap ({METAL_WIRED_CAP_GB:.1f} GB)")
             xs = [b.card.peak_wired_gb for b in pts]
-            ax.set_xlim(min(xs) - 4, max(max(xs), METAL_WIRED_CAP_GB) + 3)
+            ax.set_xlim(min(xs) - 5.5, max(max(xs), METAL_WIRED_CAP_GB) + 3.5)
             ys = [b.card.pass_at_1 * 100 for b in pts]
-            ax.set_ylim(max(0, min(ys) - 15), min(105, max(ys) + 15))
+            ax.set_ylim(max(0, min(ys) - 18), min(105, max(ys) + 18))
             ax.set_xlabel("Peak wired memory (GB)")
             ax.set_ylabel("Pass@1 (%)")
             ax.set_title("Quality vs Memory Pareto Frontier (bubble size = median solve time)")
@@ -1022,6 +1036,7 @@ def chart_concurrency(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
             markers = {"2GB": "o", "8GB": "s"}
             ax2b = ax2.twinx()
             ax2b.spines["right"].set_visible(True)
+            seen_nmax: dict[int, list[str]] = {}
             for b, col in zip(pts, cols):
                 sizes = sorted({_size_label(p.hot_cache_max_size) for p in b.concurrency})
                 for sz in sizes:
@@ -1031,9 +1046,8 @@ def chart_concurrency(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                              color=col, label=f"{b.card.model_id} @ {sz}")
                 nmax = b.card.max_subagents_no_purge
                 if nmax:
-                    ax1.axvline(nmax, color=col, alpha=0.35, linewidth=6, zorder=0)
-                    ax1.annotate(f"max no-purge N={nmax}", (nmax, 0), xytext=(4, 14), textcoords="offset points",
-                                 color=col, fontsize=8, rotation=90, va="bottom")
+                    ax1.axvline(nmax, color=col, alpha=0.22, linewidth=6, zorder=0)
+                    seen_nmax.setdefault(nmax, []).append(b.card.model_id.rsplit("-", 1)[-1])
                 ser = sorted((p for p in b.concurrency if _size_label(p.hot_cache_max_size) == _size_label(b.spec.hot_cache_max_size))
                              or b.concurrency, key=lambda p: p.n_concurrent)
                 ns = [p.n_concurrent for p in ser]
@@ -1044,10 +1058,13 @@ def chart_concurrency(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                 if parked:
                     ax2b.scatter([p.n_concurrent for p in parked], [_num(p.aggregate_decode_tps) for p in parked],
                                  facecolors="none", edgecolors="black", s=90, zorder=5)
+            for nmax, ids in sorted(seen_nmax.items()):
+                ax1.annotate(f"no-purge N={nmax} ({','.join(ids)})", (nmax, 0), xytext=(5, 10), textcoords="offset points",
+                             color="#333333", fontsize=7.5, rotation=90, va="bottom")
             ax1.set_xlabel("Active subagents N")
             ax1.set_ylabel("Hot-cache evictions")
             ax1.set_title("Hot-Cache Purge vs Concurrency")
-            ax1.legend(loc="upper left")
+            ax1.legend(loc="upper left", fontsize=7.5)
             ax2.set_xlabel("Active subagents N")
             ax2.set_ylabel("Turn-2 TTFT (s)")
             ax2b.set_ylabel("Aggregate decode (tok/s)")
@@ -1055,7 +1072,7 @@ def chart_concurrency(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
             ax2.set_title("Turn-2 TTFT tails & Aggregate Decode (open ring = MTP parked)")
             h1, l1 = ax2.get_legend_handles_labels()
             h2, l2 = ax2b.get_legend_handles_labels()
-            ax2.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=7, ncol=1 if len(pts) < 3 else 2)
+            ax2.legend(h1 + h2, l1 + l2, loc="upper center", bbox_to_anchor=(0.48, -0.15), fontsize=7, ncol=2)
         fig.suptitle("Track A: Concurrency & Cache-Purge Envelope", fontweight="bold")
         fig.tight_layout()
         return _save(fig, charts_dir, "concurrency_cache_purge")
@@ -1072,11 +1089,17 @@ def chart_context(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
         else:
             cols = _colors(len(pts))
             all_tokens: set[int] = set()
-            for b, col in zip(pts, cols):
-                ser = sorted(b.context, key=lambda p: p.target_tokens)
+            wired_vals: list[float] = []
+            hp_offsets = [(8, -12, "left"), (-10, 10, "right"), (-10, -14, "right"), (8, 8, "left")]
+            for idx, (b, col) in enumerate(zip(pts, cols)):
+                ser_all = sorted(b.context, key=lambda p: p.target_tokens)
+                # Only plot executed points so preventive zero-token stops don't plunge curves to 0.
+                ser = [p for p in ser_all if (p.actual_prompt_tokens or 0) > 0 or (_num(p.peak_wired_gb) or 0) > 0]
                 xs = [p.target_tokens for p in ser]
                 all_tokens.update(xs)
-                axes[0].plot(xs, [_num(p.peak_wired_gb) for p in ser], "-o", color=col, label=b.card.model_id)
+                ys_w = [_num(p.peak_wired_gb) for p in ser]
+                wired_vals.extend(v for v in ys_w if v is not None)
+                axes[0].plot(xs, ys_w, "-o", color=col, label=b.card.model_id)
                 bad = [p for p in ser if not _ctx_point_healthy(p)]
                 if bad:
                     axes[0].scatter([p.target_tokens for p in bad], [_num(p.peak_wired_gb) for p in bad], marker="x", s=70,
@@ -1088,16 +1111,20 @@ def chart_context(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                     axes[2].plot([x for x, _ in ret], [y for _, y in ret], "-o", color=col, label=b.card.model_id)
                 if b.max_healthy_ctx_point is not None:
                     hp = b.max_healthy_ctx_point
-                    axes[0].annotate(f"max healthy {b.card.healthy_ctx_label}", (hp.target_tokens, hp.peak_wired_gb),
-                                     xytext=(-10, -4), textcoords="offset points", ha="right", va="top", fontsize=7.5, color=col)
+                    dx, dy, ha = hp_offsets[idx % len(hp_offsets)]
+                    axes[0].annotate(f"max {b.card.healthy_ctx_label}", (hp.target_tokens, hp.peak_wired_gb),
+                                     xytext=(dx, dy), textcoords="offset points", ha=ha, va="center", fontsize=7.5, color=col)
             axes[0].axhline(METAL_WIRED_CAP_GB, color="#d62728", linestyle="-.", linewidth=1.3,
                             label=f"{METAL_WIRED_CAP_GIB:.0f} GiB Metal cap ({METAL_WIRED_CAP_GB:.1f} GB)")
             axes[0].axhline(HEALTHY_WIRED_GB, color="#e6a700", linestyle=":", linewidth=1.3, label=f"{HEALTHY_WIRED_GB} GB healthy")
+            if wired_vals:
+                axes[0].set_ylim(max(0.0, min(wired_vals) - 5.0), METAL_WIRED_CAP_GB + 2.5)
             axes[2].axhline(100, color="grey", linestyle=":", linewidth=1)
             ticks = sorted(t for t in all_tokens if t > 0)
             titles = ("Peak Wired Memory (x = unhealthy)", "Cold Prefill Throughput", "Decode Retention vs 64K")
             ylabels = ("Peak wired (GB)", "Cold prefill (tok/s)", "Decode retention (%)")
-            for ax, title, yl in zip(axes, titles, ylabels):
+            legend_locs = ("lower right", "lower left", "lower left")
+            for ax, title, yl, lloc in zip(axes, titles, ylabels, legend_locs):
                 if ticks and min(ticks) > 0:
                     ax.set_xscale("log", base=2)
                     ax.set_xticks(ticks)
@@ -1107,7 +1134,7 @@ def chart_context(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                 ax.set_ylabel(yl)
                 ax.set_title(title)
                 if ax.get_legend_handles_labels()[0]:
-                    ax.legend(loc="best")
+                    ax.legend(loc=lloc, fontsize=7.5)
                 else:
                     ax.text(0.5, 0.5, "no data", ha="center", va="center", transform=ax.transAxes, color="#666666")
         fig.suptitle("Track B: Context Health Envelope", fontweight="bold")
@@ -1155,10 +1182,10 @@ def chart_taxonomy(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                 ax2.bar(xs, rates, width=width * 0.95, color=col, label=b.card.model_id)
             ax2.set_xticks(range(len(cats)))
             ax2.set_xticklabels(cats, rotation=20, ha="right")
-            ax2.set_ylim(0, 105)
+            ax2.set_ylim(0, 122)
             ax2.set_ylabel("Pass rate (%)")
             ax2.set_title("Pass Rate by Task Category")
-            ax2.legend(loc="upper right")
+            ax2.legend(loc="upper left", ncol=2, fontsize=7.5)
             ax2.grid(axis="x", visible=False)
         fig.suptitle("Track C: Agentic Failure Taxonomy (Terminal-Bench 3-class + infrastructure)", fontweight="bold")
         fig.tight_layout()
