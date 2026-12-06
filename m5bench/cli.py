@@ -127,7 +127,7 @@ def _context(spec: ModelSpec, args: argparse.Namespace) -> Any:
     cfg = ContextConfig()
     if getattr(args, "depths", None):
         cfg.depths = _csv_int(args.depths)
-    if getattr(args, "hard_stop_wired_gb", None):
+    if getattr(args, "hard_stop_wired_gb", None) is not None:
         cfg.hard_stop_wired_gb = args.hard_stop_wired_gb
     if getattr(args, "context_reasoning_effort", None):
         cfg.reasoning_effort = args.context_reasoning_effort
@@ -171,7 +171,7 @@ def _envelope(spec: ModelSpec, args: argparse.Namespace) -> Any:
         cfg.hot_cache_max_size = args.hot_cache_size
     if getattr(args, "ssd_cache_size", None):
         cfg.paged_ssd_cache_max_size = args.ssd_cache_size
-    if getattr(args, "hard_stop_wired_gb", None):
+    if getattr(args, "hard_stop_wired_gb", None) is not None:
         cfg.hard_stop_wired_gb = args.hard_stop_wired_gb
     if getattr(args, "envelope_reasoning_effort", None):
         cfg.reasoning_effort = args.envelope_reasoning_effort
@@ -300,7 +300,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def ctx_opts(p: argparse.ArgumentParser) -> None:
         p.add_argument("--depths", help="e.g. 64k,128k,200k")
-        p.add_argument("--hard-stop-wired-gb", type=float)
+        p.add_argument("--hard-stop-wired-gb", type=float, default=None)
         p.add_argument("--context-reasoning-effort", help="reasoning effort for Track B (default low)")
 
     def agent_opts(p: argparse.ArgumentParser) -> None:
@@ -352,7 +352,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", required=True)
     common(p)
     env_opts(p)
-    p.add_argument("--hard-stop-wired-gb", type=float)
+    p.add_argument("--hard-stop-wired-gb", type=float, default=None)
 
     p = sub.add_parser("run", help="full serialized pipeline for one or more models")
     p.add_argument("--model", required=True, action="append", help="repeatable")

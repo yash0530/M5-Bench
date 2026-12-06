@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-from ..hardware import compute_swap_delta_mb
+from ..hardware import compute_swap_delta_mb, detect_wired_limits
 from ..schema import ContextPoint, ModelSpec, write_json
 from . import (
     HostProbes,
@@ -33,14 +33,14 @@ from . import (
     stream_chat,
 )
 
-DEFAULT_DEPTHS = [64_000, 128_000, 200_000, 256_000, 300_000, 350_000, 384_000]
+DEFAULT_DEPTHS = [64_000, 128_000, 200_000, 256_000, 300_000, 358_400, 409_600]
 NEEDLE_POSITIONS = (0.15, 0.50, 0.85)
 
 
 @dataclass
 class ContextConfig:
     depths: list[int] = field(default_factory=lambda: list(DEFAULT_DEPTHS))
-    hard_stop_wired_gb: float = 47.5
+    hard_stop_wired_gb: float | None = None
     reasoning_effort: str = "low"  # envelope measurement, not reasoning quality
     preserve_thinking: bool | None = None
     cold_max_tokens: int = 1024
@@ -173,6 +173,8 @@ async def run_context_sweep(
     log: Any = print,
 ) -> list[ContextPoint]:
     preserve = spec.preserve_thinking if cfg.preserve_thinking is None else cfg.preserve_thinking
+    _, default_hard_stop = detect_wired_limits()
+    hard_stop = cfg.hard_stop_wired_gb if cfg.hard_stop_wired_gb is not None else default_hard_stop
     points: list[ContextPoint] = []
     baseline = await asyncio.to_thread(cfg.probes.mem)
     wired_hist: list[tuple[int, float]] = [(0, baseline.wired_gb)]
@@ -182,8 +184,8 @@ async def run_context_sweep(
     async with httpx.AsyncClient(base_url=server.base_url, transport=cfg.transport, timeout=cfg.request_timeout_s) as client:
         for target in sorted(cfg.depths):
             proj = projected_wired_gb(wired_hist, target)
-            if proj is not None and proj >= cfg.hard_stop_wired_gb:
-                log(f"[context] {depth_label(target)}: projected wired {proj:.1f} GB ≥ {cfg.hard_stop_wired_gb} — stopping")
+            if proj is not None and proj >= hard_stop:
+                log(f"[context] {depth_label(target)}: projected wired {proj:.1f} GB ≥ {hard_stop} — stopping")
                 points.append(_stopped_point(spec, target, f"projected_wired_gb={proj:.2f}", 0.0))
                 break
 
@@ -200,7 +202,7 @@ async def run_context_sweep(
             mem_before = await asyncio.to_thread(cfg.probes.mem)
             panics_before = await asyncio.to_thread(cfg.probes.panics)
 
-            poller = TelemetryPoller(server, cfg.probes, cfg.poll_interval_s, hard_stop_wired_gb=cfg.hard_stop_wired_gb)
+            poller = TelemetryPoller(server, cfg.probes, cfg.poll_interval_s, hard_stop_wired_gb=hard_stop)
             cold: StreamResult | None = None
             warm: StreamResult | None = None
             async with poller:

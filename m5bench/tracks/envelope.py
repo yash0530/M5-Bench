@@ -23,7 +23,7 @@ from typing import Any
 
 import httpx
 
-from ..hardware import compute_swap_delta_mb
+from ..hardware import compute_swap_delta_mb, detect_wired_limits
 from ..schema import EnvelopePoint, ModelSpec, write_json
 from ..server import cache_counters_from_stats, counter_delta, normalize_pressure
 from . import (
@@ -79,7 +79,7 @@ class EnvelopeConfig:
     preserve_thinking: bool | None = None
     max_tokens: int = 48
     chars_per_token: float = 3.6
-    hard_stop_wired_gb: float = 47.5
+    hard_stop_wired_gb: float | None = None
     swap_pressure_abort_mb: float = 8.0
     swap_pressure_wired_gb: float = 45.0
     swap_abort_mb: float = 512.0
@@ -238,6 +238,7 @@ async def measure_cell(
     kernel panics or pressured swap growth.
     """
     preserve = spec.preserve_thinking if cfg.preserve_thinking is None else cfg.preserve_thinking
+    hard_stop = cfg.hard_stop_wired_gb if cfg.hard_stop_wired_gb is not None else detect_wired_limits()[1]
 
     for fn in (server.clear_hot_cache, server.clear_ssd_cache):
         try:
@@ -268,7 +269,7 @@ async def measure_cell(
     log_off = await asyncio.to_thread(server.log_offset)
 
     poller = TelemetryPoller(
-        server, cfg.probes, cfg.poll_interval_s, hard_stop_wired_gb=cfg.hard_stop_wired_gb
+        server, cfg.probes, cfg.poll_interval_s, hard_stop_wired_gb=hard_stop
     )
 
     r1_results: list[StreamResult] = []
@@ -350,8 +351,8 @@ async def measure_cell(
         stopped_reason = f"pressured_swap_mb={swap_delta_mb}"
     elif poller.tripped.is_set():
         stopped_reason = poller.trip_reason
-    elif peak_wired_gb >= cfg.hard_stop_wired_gb:
-        stopped_reason = f"wired_gb={peak_wired_gb:.2f}>={cfg.hard_stop_wired_gb}"
+    elif peak_wired_gb >= hard_stop:
+        stopped_reason = f"wired_gb={peak_wired_gb:.2f}>={hard_stop}"
     elif prefill_rejected_count > 0:
         stopped_reason = f"prefill_rejected={prefill_rejected_count}"
     elif not all_ok:
@@ -361,7 +362,7 @@ async def measure_cell(
         panics_delta=panics_delta,
         pressured_swap=pressured_swap,
         peak_wired_gb=peak_wired_gb,
-        hard_stop_wired_gb=cfg.hard_stop_wired_gb,
+        hard_stop_wired_gb=hard_stop,
         prefill_rejected_count=prefill_rejected_count,
         all_ok=all_ok,
         prefill_throttled_events=log_ev.prefill_throttled_events,

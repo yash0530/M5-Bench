@@ -732,3 +732,138 @@ def test_envelope_cli_and_throttled_zone(tmp_path: Path) -> None:
     assert pts[0].prefill_throttled_events >= 1
     assert (tmp_path / "results" / SPEC.id / "envelope.json").is_file()
 
+
+def test_detect_wired_limits_and_context_auto_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    from m5bench import hardware as hw
+    from m5bench.cli import build_parser
+    from m5bench.tracks import context as cx
+
+    assert 358_400 in cx.DEFAULT_DEPTHS and 409_600 in cx.DEFAULT_DEPTHS
+    assert cx.ContextConfig().hard_stop_wired_gb is None
+    assert EnvelopeConfig().hard_stop_wired_gb is None
+
+    ns_ctx = build_parser().parse_args(["context", "--model", "qwen4-35b-a3b-oq4e", "--hard-stop-wired-gb", "49.0"])
+    assert ns_ctx.hard_stop_wired_gb == 49.0
+    ns_env = build_parser().parse_args(["envelope", "--model", "qwen4-35b-a3b-oq4e", "--hard-stop-wired-gb", "49.0"])
+    assert ns_env.hard_stop_wired_gb == 49.0
+
+    monkeypatch.setattr(hw, "sysctl", lambda name: "51200" if name == "iogpu.wired_limit_mb" else "0")
+    assert hw.detect_wired_limits() == (50.0, 47.5)
+
+    monkeypatch.setattr(hw, "sysctl", lambda name: "53248" if name == "iogpu.wired_limit_mb" else "0")
+    assert hw.detect_wired_limits() == (52.0, 49.0)
+    monkeypatch.setattr(hw, "run_cmd", lambda _args: "")
+    snap_hw = hw.probe_hardware()
+    assert snap_hw["iogpu_wired_limit_mb"] == 53248
+    assert snap_hw["metal_wired_cap_gb"] == 52.0
+
+    monkeypatch.setattr(hw, "sysctl", lambda _name: "0")
+    assert hw.detect_wired_limits() == (50.0, 47.5)
+
+    # ContextConfig(hard_stop_wired_gb=None) at 52 GiB (49.0 GB) allows 48.1 GB and stops on projected >= 49.0.
+    monkeypatch.setattr(cx, "detect_wired_limits", lambda: (52.0, 49.0))
+    state = {"wired": 44.0}
+
+    def fake_mem() -> MemSnapshot:
+        return MemSnapshot(
+            ts=0.0, wired_gb=state["wired"], free_gb=12.0, active_gb=10.0, inactive_gb=2.0,
+            compressed_gb=0.0, swap_used_mb=0.0, swap_total_mb=1024.0, vm_pressure="normal",
+        )
+
+    class CtxSrv:
+        model_id = SPEC.id
+        base_url = "http://mock"
+
+        def clear_hot_cache(self) -> dict[str, Any]:
+            return {}
+
+        def clear_ssd_cache(self) -> dict[str, Any]:
+            return {}
+
+        def get_admin_stats(self) -> dict[str, Any]:
+            return {}
+
+        def get_admin_activity(self) -> dict[str, Any]:
+            return {"active_models": {"memory_pressure": {"current_bytes": 40 * 1024**3, "pressure_level": "normal"}}}
+
+        def log_offset(self) -> int:
+            return 0
+
+        def scan_log_since(self, _off: int) -> LogEvents:
+            return LogEvents()
+
+    import re
+
+    def ctx_handler(request: httpx.Request) -> httpx.Response:
+        msgs = json.loads(request.content)["messages"]
+        if len(msgs) == 2:
+            is_4k = len(msgs[1]["content"]) >= 12000
+            state["wired"] = 48.1 if is_4k else 46.0
+            codes = re.findall(r"code for the (\S+) service is ([A-Z]+-\d{4})", msgs[1]["content"])
+            ans = "\n".join(f"{s}: {c}" for s, c in codes)
+            return httpx.Response(200, content=_sse([
+                {"choices": [{"index": 0, "delta": {"content": ans}}]},
+                {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+                {"choices": [], "usage": {"prompt_tokens": 4000 if is_4k else 2000, "completion_tokens": 20, "prompt_tokens_details": {"cached_tokens": 0}}},
+            ]), headers={"content-type": "text/event-stream"})
+        return httpx.Response(200, content=_completion_stream(content="CODE", reasoning="", finish="stop", reasoning_tokens=0),
+                              headers={"content-type": "text/event-stream"})
+
+    cfg = cx.ContextConfig(
+        depths=[2000, 4000, 8000],
+        hard_stop_wired_gb=None,
+        poll_interval_s=0.01,
+        transport=httpx.MockTransport(ctx_handler),
+        probes=HostProbes(mem=fake_mem, panics=lambda: 0),
+    )
+    pts = asyncio.run(cx.run_context_sweep(CtxSrv(), SPEC, cfg, log=lambda _m: None))
+    assert [p.ok for p in pts] == [True, True, False]
+    assert pts[1].peak_wired_gb == pytest.approx(48.1, abs=0.05)
+    assert pts[2].stopped_reason.startswith("projected_wired_gb")
+
+
+def test_report_adapts_wired_thresholds_for_52_gib(tmp_path: Path) -> None:
+    from m5bench.report import _effective_wired_limits, build_bundle
+    from m5bench.schema import ContextPoint
+
+    assert _effective_wired_limits(None) == (50.0, 47.5)
+    assert _effective_wired_limits({"iogpu_wired_limit_mb": 51200}) == (50.0, 47.5)
+    assert _effective_wired_limits({"iogpu_wired_limit_mb": 53248}) == (52.0, 49.0)
+
+    ctx_pts = [
+        ContextPoint(
+            model_id=SPEC.id, target_tokens=65_536, label="64K", actual_prompt_tokens=65_500,
+            ok=True, stopped_reason="", recall_hits=3, recall_total=3, matched_tokens=["A", "B", "C"],
+            cold_ttft_s=2.0, cold_prefill_tps=5000.0, warm_ttft_s=0.2, warm_cached_tokens=65_000,
+            warm_cached_frac=0.99, warm_decode_tps=85.0, decode_retention_vs_64k=1.0,
+            peak_wired_gb=48.1, free_gb_min=10.0, swap_delta_mb=0.0, pressure_level="normal", panics_delta=0,
+        )
+    ]
+    trial = _dummy_trial_res("bugfix_reverse/t1", 0, peak_wired_gb=48.1)
+
+    b_50 = build_bundle(SPEC, {}, [], ctx_pts, [trial], {"iogpu_wired_limit_mb": 51200})
+    assert b_50.healthy is False
+    assert b_50.card.max_healthy_ctx_tokens == 0
+    assert "exceeds 47.5 GB" in b_50.card.verdict
+
+    b_52 = build_bundle(SPEC, {}, [], ctx_pts, [trial], {"iogpu_wired_limit_mb": 53248})
+    assert b_52.healthy is True
+    assert b_52.card.max_healthy_ctx_tokens == 65_536
+    assert "exceeds" not in b_52.card.verdict
+
+    # Also verify full report generation + chart labels with 52 GiB hardware metadata
+    models_dir = tmp_path / "models"
+    results_dir = tmp_path / "results"
+    models_dir.mkdir()
+    (models_dir / f"{SPEC.id}.toml").write_text(
+        f'id = "{SPEC.id}"\nrepo_id = "r/m"\nmodel_path = "~/Models/{SPEC.id}"\nquant = "oQ4e"\nbits_per_weight = 4.5\n'
+    )
+    write_json(results_dir / SPEC.id / "context.json", ctx_pts)
+    write_json(results_dir / SPEC.id / "agentic.json", [trial])
+    cards = generate_all_reports(models_dir, results_dir, hardware={"iogpu_wired_limit_mb": 53248, "metal_wired_cap_gb": 52.0})
+    assert len(cards) == 1
+    card_md = (results_dir / "cards" / f"{SPEC.id}.md").read_text()
+    assert "49.0 GB" in card_md
+    assert "FAIL" not in card_md.split("## Memory, Swap & Panic Health")[1].split("## Composite")[0]
+
+

@@ -224,11 +224,27 @@ def power_status() -> dict[str, Any]:
     return parse_pmset_batt(run_cmd(["pmset", "-g", "batt"]))
 
 
+def detect_wired_limits() -> tuple[float, float]:
+    """Return ``(metal_cap_gib, healthy_wired_gb)`` from ``iogpu.wired_limit_mb``.
+
+    Defaults to ``51200 MiB`` -> ``(50.0, 47.5)`` when unset or non-positive.
+    At ``52 GiB``+ (``>= 51.5``), preserves a 3.0 GiB spike cushion
+    (e.g. ``53248 MiB`` -> ``(52.0, 49.0)``).
+    """
+    mb = _to_int(sysctl("iogpu.wired_limit_mb"), 51200)
+    if mb <= 0:
+        mb = 51200
+    metal_cap_gib = round(mb / 1024.0, 2)
+    healthy_wired_gb = round(metal_cap_gib - 3.0, 2) if metal_cap_gib >= 51.5 else 47.5
+    return metal_cap_gib, healthy_wired_gb
+
+
 def probe_hardware() -> dict[str, Any]:
     """Return a static description of the host for Model Cards / doctor."""
     chip = sysctl("machdep.cpu.brand_string") or platform.processor() or "unknown"
     memsize = _to_int(sysctl("hw.memsize"))
     wired_limit_mb = _to_int(sysctl("iogpu.wired_limit_mb"))
+    metal_cap_gib, healthy_wired_gb = detect_wired_limits()
     sw = parse_sw_vers(run_cmd(["sw_vers"]))
     swap = parse_swapusage(sysctl("vm.swapusage"))
     vm = parse_vm_stat(run_cmd(["vm_stat"]))
@@ -242,6 +258,8 @@ def probe_hardware() -> dict[str, Any]:
         # 0 means "macOS default" (roughly 2/3–3/4 of RAM).
         "iogpu_wired_limit_mb": wired_limit_mb,
         "metal_wired_limit_gb": round(wired_limit_mb / 1024, 2) if wired_limit_mb else None,
+        "metal_wired_cap_gb": metal_cap_gib,
+        "healthy_wired_gb": healthy_wired_gb,
         "os_name": sw.get("ProductName", platform.system()),
         "os_version": sw.get("ProductVersion", platform.mac_ver()[0] or ""),
         "os_build": sw.get("BuildVersion", ""),

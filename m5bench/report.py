@@ -286,6 +286,30 @@ def discover_specs(models_dir: Path) -> dict[str, tuple[ModelSpec, dict[str, Any
 # --------------------------------------------------------------------------------------
 
 
+def _effective_wired_limits(hardware: dict[str, Any] | None) -> tuple[float, float]:
+    """Return ``(metal_cap_gib, healthy_wired_gb)`` from hardware metadata, defaulting to ``(50.0, 47.5)``."""
+    if not hardware:
+        return METAL_WIRED_CAP_GIB, HEALTHY_WIRED_GB
+    mb = _num(hardware.get("iogpu_wired_limit_mb"))
+    if mb is not None and mb > 0:
+        cap = round(mb / 1024.0, 2)
+        healthy = round(cap - 3.0, 2) if cap >= 51.5 else HEALTHY_WIRED_GB
+        return cap, healthy
+    cap_gb = _num(hardware.get("metal_wired_cap_gb") or hardware.get("metal_wired_limit_gb"))
+    if cap_gb is not None and cap_gb > 0:
+        cap = round(cap_gb, 2)
+        healthy = round(cap - 3.0, 2) if cap >= 51.5 else HEALTHY_WIRED_GB
+        return cap, healthy
+    return METAL_WIRED_CAP_GIB, HEALTHY_WIRED_GB
+
+
+def _bundles_wired_limits(bundles: Sequence[ModelBundle]) -> tuple[float, float]:
+    if not bundles:
+        return METAL_WIRED_CAP_GIB, HEALTHY_WIRED_GB
+    limits = [b.wired_limits for b in bundles]
+    return max(limits, key=lambda pair: (pair[0], pair[1]))
+
+
 @dataclass
 class ModelBundle:
     """Card plus the raw per-track data needed for charts and the leaderboard."""
@@ -299,6 +323,10 @@ class ModelBundle:
     envelope: list[EnvelopePoint] = field(default_factory=list)
     median_solve_wall_s: float | None = None
     max_healthy_ctx_point: ContextPoint | None = None
+
+    @property
+    def wired_limits(self) -> tuple[float, float]:
+        return _effective_wired_limits(self.card.hardware)
 
     @property
     def tracks(self) -> list[str]:
@@ -371,17 +399,18 @@ class ModelBundle:
     @property
     def healthy(self) -> bool:
         c = self.card
+        _, healthy_wired_gb = self.wired_limits
         if (not self.swap_healthy) or c.panics_total != 0 or c.peak_wired_gb <= 0:
             return False
         if self.fidelity:
             if (int(self.fidelity.get("panics_delta") or 0) != 0
-                    or (_num(self.fidelity.get("peak_wired_gb")) or 0.0) > HEALTHY_WIRED_GB):
+                    or (_num(self.fidelity.get("peak_wired_gb")) or 0.0) > healthy_wired_gb):
                 return False
         if self.context and c.max_healthy_ctx_tokens <= 0:
             return False
-        if any((_num(t.peak_wired_gb) or 0.0) > HEALTHY_WIRED_GB for t in self.agentic):
+        if any((_num(t.peak_wired_gb) or 0.0) > healthy_wired_gb for t in self.agentic):
             return False
-        if self.concurrency and not any((_num(p.peak_wired_gb) or 0.0) <= HEALTHY_WIRED_GB and _point_is_clean(p) for p in self.concurrency):
+        if self.concurrency and not any((_num(p.peak_wired_gb) or 0.0) <= healthy_wired_gb and _point_is_clean(p) for p in self.concurrency):
             return False
         # Ignore intentional boundary-probe stops (ok=False & stopped_reason with 0 swap/panics)
         non_stop_wired = (
@@ -390,7 +419,7 @@ class ModelBundle:
             + [_num(t.peak_wired_gb) or 0.0 for t in self.agentic]
             + [_num(p.peak_wired_gb) or 0.0 for p in self.envelope if p.all_ok and not p.stopped_reason]
         )
-        return bool(non_stop_wired) and max(non_stop_wired) <= HEALTHY_WIRED_GB
+        return bool(non_stop_wired) and max(non_stop_wired) <= healthy_wired_gb
 
 
 def _point_is_clean(p: ConcurrencyPoint) -> bool:
@@ -420,21 +449,21 @@ def max_subagents_no_purge(points: Sequence[ConcurrencyPoint], hot_cache_size: s
     return best
 
 
-def _ctx_point_healthy(p: ContextPoint) -> bool:
+def _ctx_point_healthy(p: ContextPoint, healthy_wired_gb: float = HEALTHY_WIRED_GB) -> bool:
     return (
         bool(p.ok)
-        and (_num(p.peak_wired_gb) or 0.0) <= HEALTHY_WIRED_GB
+        and (_num(p.peak_wired_gb) or 0.0) <= healthy_wired_gb
         and (_num(p.swap_delta_mb) or 0.0) <= 0
         and (p.panics_delta or 0) == 0
         and str(p.pressure_level or "").lower() not in UNHEALTHY_PRESSURE
     )
 
 
-def max_healthy_context(points: Sequence[ContextPoint]) -> ContextPoint | None:
+def max_healthy_context(points: Sequence[ContextPoint], healthy_wired_gb: float = HEALTHY_WIRED_GB) -> ContextPoint | None:
     """Deepest step reached before the first unhealthy step (monotone envelope)."""
     best = None
     for p in sorted(points, key=lambda p: p.target_tokens):
-        if not _ctx_point_healthy(p):
+        if not _ctx_point_healthy(p, healthy_wired_gb=healthy_wired_gb):
             break
         best = p
     return best
@@ -510,13 +539,14 @@ def _schema_violation_rate(trials: Sequence[AgenticTrialResult]) -> float:
 
 def _verdict(b: ModelBundle) -> str:
     c = b.card
+    _, healthy_wired_gb = b.wired_limits
     parts: list[str] = []
     if c.panics_total > 0:
         parts.append(f"UNSAFE: {c.panics_total} kernel panic(s) observed")
     if not b.swap_healthy:
         parts.append(f"swap grew by {c.swap_mb_total:.0f} MB (violates zero-swap invariant)")
-    if c.peak_wired_gb > HEALTHY_WIRED_GB:
-        parts.append(f"peak wired {c.peak_wired_gb:.1f} GB exceeds {HEALTHY_WIRED_GB} GB healthy threshold")
+    if c.peak_wired_gb > healthy_wired_gb:
+        parts.append(f"peak wired {c.peak_wired_gb:.1f} GB exceeds {healthy_wired_gb} GB healthy threshold")
     health = "HEALTHY" if not parts else "; ".join(parts)
     if not b.has_quality:
         missing = ", ".join(f"Track {t}" for t in "ABC" if t not in b.tracks)
@@ -541,7 +571,8 @@ def build_bundle(
     conc_default = [p for p in conc if _size_label(p.hot_cache_max_size) == _size_label(hot_default)] or conc
     n1 = sorted(conc_default, key=lambda p: p.n_concurrent)[:1]
 
-    ctx_best = max_healthy_context(ctx)
+    _, healthy_wired_gb = _effective_wired_limits(hardware)
+    ctx_best = max_healthy_context(ctx, healthy_wired_gb=healthy_wired_gb)
     ref = _reference_ctx_point(ctx)
 
     # ---- Track C quality ----
@@ -844,10 +875,11 @@ def card_tables(b: ModelBundle) -> list[Table]:
         )
     )
 
+    cap_gb, healthy_wired_gb = b.wired_limits
     ctx_rows = []
     for p in sorted(b.context, key=lambda p: p.target_tokens):
         ctx_rows.append([
-            p.label or _ctx_label(p.target_tokens), str(p.actual_prompt_tokens), "yes" if _ctx_point_healthy(p) else "no",
+            p.label or _ctx_label(p.target_tokens), str(p.actual_prompt_tokens), "yes" if _ctx_point_healthy(p, healthy_wired_gb) else "no",
             f"{p.recall_hits}/{p.recall_total}", _f(p.cold_ttft_s, suffix=" s"), _f(p.cold_prefill_tps, "{:.0f}"),
             _f(p.warm_ttft_s, suffix=" s"), _f(p.warm_decode_tps, "{:.1f}"),
             _f(_ratio_to_pct(_num(p.decode_retention_vs_64k)), "{:.1f}", "%"),
@@ -860,7 +892,7 @@ def card_tables(b: ModelBundle) -> list[Table]:
              "Decode retention vs 64K", "Peak wired GB", "Min free GB", "Swap MB", "Pressure"],
             ctx_rows,
             note=(f"**Max healthy context:** {c.healthy_ctx_label or NA} ({c.max_healthy_ctx_tokens:,} tokens; "
-                  f"healthy = ok, peak wired <= {HEALTHY_WIRED_GB} GB, 0 swap, 0 panics)") if ctx_rows else "",
+                  f"healthy = ok, peak wired <= {healthy_wired_gb} GB, 0 swap, 0 panics)") if ctx_rows else "",
         )
     )
 
@@ -983,8 +1015,8 @@ def card_tables(b: ModelBundle) -> list[Table]:
             "Memory, Swap & Panic Health",
             ["Invariant", "Observed", "Status"],
             [
-                ["Peak wired memory", _f(c.peak_wired_gb, suffix=" GB"), "PASS" if c.peak_wired_gb <= HEALTHY_WIRED_GB else "FAIL"],
-                ["Metal wired cap headroom", _f(METAL_WIRED_CAP_GB - c.peak_wired_gb, suffix=" GB"), "PASS" if c.peak_wired_gb < METAL_WIRED_CAP_GB else "FAIL"],
+                ["Peak wired memory", _f(c.peak_wired_gb, suffix=" GB"), "PASS" if c.peak_wired_gb <= healthy_wired_gb else "FAIL"],
+                ["Metal wired cap headroom", _f(cap_gb - c.peak_wired_gb, suffix=" GB"), "PASS" if c.peak_wired_gb < cap_gb else "FAIL"],
                 ["Swap growth (sum over runs)", _f(c.swap_mb_total, "{:.1f}" if 0 < c.swap_mb_total < 1 else "{:.0f}", " MB"), "PASS" if b.swap_healthy else "FAIL"],
                 ["Kernel panics", str(c.panics_total), "PASS" if c.panics_total == 0 else "FAIL"],
             ],
@@ -1068,10 +1100,12 @@ def recommend(bundles: Sequence[ModelBundle]) -> tuple[ModelBundle | None, list[
     lines: list[str] = []
     pick = next((b for b in healthy if b.has_quality), None) or (healthy[0] if healthy else None)
     if pick is None:
+        _, fallback_healthy_gb = _bundles_wired_limits(ordered)
         lines.append("No evaluated configuration satisfies the health invariants "
-                     f"(0 MB swap, 0 panics, peak wired <= {HEALTHY_WIRED_GB} GB). No recommendation is made.")
+                     f"(0 MB swap, 0 panics, peak wired <= {fallback_healthy_gb} GB). No recommendation is made.")
         return None, lines
     c, s = pick.card, pick.spec
+    _, pick_healthy_gb = pick.wired_limits
     hot = s.hot_cache_max_size
     subagents = c.max_subagents_no_purge
     n8 = c.max_subagents_no_purge_8gb
@@ -1079,7 +1113,7 @@ def recommend(bundles: Sequence[ModelBundle]) -> tuple[ModelBundle | None, list[
         # Only prefer the larger hot cache if it stays under the healthy wired threshold.
         wired_8gb = _max(p.peak_wired_gb for p in pick.concurrency
                          if _size_label(p.hot_cache_max_size) == "8GB" and p.n_concurrent <= n8)
-        if wired_8gb is not None and wired_8gb <= HEALTHY_WIRED_GB:
+        if wired_8gb is not None and wired_8gb <= pick_healthy_gb:
             hot, subagents = "8GB", n8
     lines += [
         f"**Recommended: `{c.model_id}`** ({c.quant}, {c.bits_per_weight:.2f} bpw on {c.engine}).",
@@ -1241,11 +1275,12 @@ def chart_pareto(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
             if len(frontier) > 1:
                 ax.step([b.card.peak_wired_gb for b in frontier], [b.card.pass_at_1 * 100 for b in frontier],
                         where="post", color="black", linestyle="--", linewidth=1, alpha=0.7, label="Pareto frontier", zorder=2)
-            ax.axvline(HEALTHY_WIRED_GB, color="#e6a700", linestyle=":", linewidth=1.3, label=f"{HEALTHY_WIRED_GB} GB healthy threshold")
-            ax.axvline(METAL_WIRED_CAP_GB, color="#d62728", linestyle="-.", linewidth=1.3,
-                       label=f"{METAL_WIRED_CAP_GIB:.0f} GiB Metal wired cap ({METAL_WIRED_CAP_GB:.1f} GB)")
+            cap_gb, healthy_gb = _bundles_wired_limits(pts)
+            ax.axvline(healthy_gb, color="#e6a700", linestyle=":", linewidth=1.3, label=f"{healthy_gb} GB healthy threshold")
+            ax.axvline(cap_gb, color="#d62728", linestyle="-.", linewidth=1.3,
+                       label=f"{cap_gb:.0f} GiB Metal wired cap ({cap_gb:.1f} GB)")
             xs = [b.card.peak_wired_gb for b in pts]
-            ax.set_xlim(min(xs) - 5.5, max(max(xs), METAL_WIRED_CAP_GB) + 3.5)
+            ax.set_xlim(min(xs) - 5.5, max(max(xs), cap_gb) + 3.5)
             ys = [b.card.pass_at_1 * 100 for b in pts]
             ax.set_ylim(max(0, min(ys) - 18), min(105, max(ys) + 18))
             ax.set_xlabel("Peak wired memory (GB)")
@@ -1320,10 +1355,12 @@ def chart_context(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                 _placeholder(ax, "No Track B (context) results yet")
         else:
             cols = _colors(len(pts))
+            cap_gb, healthy_gb = _bundles_wired_limits(pts)
             all_tokens: set[int] = set()
             wired_vals: list[float] = []
             hp_offsets = [(8, -12, "left"), (-10, 10, "right"), (-10, -14, "right"), (8, 8, "left")]
             for idx, (b, col) in enumerate(zip(pts, cols)):
+                _, b_healthy_gb = b.wired_limits
                 ser_all = sorted(b.context, key=lambda p: p.target_tokens)
                 # Only plot executed points so preventive zero-token stops don't plunge curves to 0.
                 ser = [p for p in ser_all if (p.actual_prompt_tokens or 0) > 0 or (_num(p.peak_wired_gb) or 0) > 0]
@@ -1332,7 +1369,7 @@ def chart_context(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                 ys_w = [_num(p.peak_wired_gb) for p in ser]
                 wired_vals.extend(v for v in ys_w if v is not None)
                 axes[0].plot(xs, ys_w, "-o", color=col, label=b.card.model_id)
-                bad = [p for p in ser if not _ctx_point_healthy(p)]
+                bad = [p for p in ser if not _ctx_point_healthy(p, b_healthy_gb)]
                 if bad:
                     axes[0].scatter([p.target_tokens for p in bad], [_num(p.peak_wired_gb) for p in bad], marker="x", s=70,
                                     color="#d62728", zorder=5)
@@ -1346,11 +1383,11 @@ def chart_context(bundles: Sequence[ModelBundle], charts_dir: Path) -> Path:
                     dx, dy, ha = hp_offsets[idx % len(hp_offsets)]
                     axes[0].annotate(f"max {b.card.healthy_ctx_label}", (hp.target_tokens, hp.peak_wired_gb),
                                      xytext=(dx, dy), textcoords="offset points", ha=ha, va="center", fontsize=7.5, color=col)
-            axes[0].axhline(METAL_WIRED_CAP_GB, color="#d62728", linestyle="-.", linewidth=1.3,
-                            label=f"{METAL_WIRED_CAP_GIB:.0f} GiB Metal cap ({METAL_WIRED_CAP_GB:.1f} GB)")
-            axes[0].axhline(HEALTHY_WIRED_GB, color="#e6a700", linestyle=":", linewidth=1.3, label=f"{HEALTHY_WIRED_GB} GB healthy")
+            axes[0].axhline(cap_gb, color="#d62728", linestyle="-.", linewidth=1.3,
+                            label=f"{cap_gb:.0f} GiB Metal cap ({cap_gb:.1f} GB)")
+            axes[0].axhline(healthy_gb, color="#e6a700", linestyle=":", linewidth=1.3, label=f"{healthy_gb} GB healthy")
             if wired_vals:
-                axes[0].set_ylim(max(0.0, min(wired_vals) - 5.0), METAL_WIRED_CAP_GB + 2.5)
+                axes[0].set_ylim(max(0.0, min(wired_vals) - 5.0), cap_gb + 2.5)
             axes[2].axhline(100, color="grey", linestyle=":", linewidth=1)
             ticks = sorted(t for t in all_tokens if t > 0)
             titles = ("Peak Wired Memory (x = unhealthy)", "Cold Prefill Throughput", "Decode Retention vs 64K")
