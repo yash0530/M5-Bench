@@ -867,3 +867,119 @@ def test_report_adapts_wired_thresholds_for_52_gib(tmp_path: Path) -> None:
     assert "FAIL" not in card_md.split("## Memory, Swap & Panic Health")[1].split("## Composite")[0]
 
 
+def test_track_d_boundary_swap_is_warning_and_sweep2_continues(tmp_path: Path) -> None:
+    from m5bench.report import build_bundle
+
+    # 1. Parity + Report: deliberate Track D boundary swap stop (866 MB) is a parity warning and keeps healthy=True
+    #    when healthy Track D cells also exist.
+    models_dir = tmp_path / "models"
+    results_dir = tmp_path / "results"
+    models_dir.mkdir()
+    (models_dir / f"{SPEC.id}.toml").write_text(
+        f'id = "{SPEC.id}"\nrepo_id = "r/m"\nmodel_path = "~/Models/{SPEC.id}"\nquant = "oQ4e"\nbits_per_weight = 4.5\n'
+    )
+    healthy_pt = EnvelopePoint(
+        model_id=SPEC.id, mode="burst", prefix_mode="shared", n_sessions=2, max_in_flight=2,
+        context_tokens=32_768, label="burst:shared:N2:M2:32K", rounds=2, ok_requests=4, total_requests=4,
+        all_ok=True, prefill_rejected_count=0, prefill_throttled_events=0, hot_cache_evictions=0,
+        ssd_loads=0, ssd_saves=0, ssd_evictions=0, round1_ttft_p50_s=1.0, round2_ttft_p50_s=0.2,
+        round2_ttft_p95_s=0.3, round2_cached_frac_mean=0.95, per_agent_decode_tps_mean=90.0,
+        aggregate_decode_tps=170.0, peak_wired_gb=29.0, peak_omlx_footprint_gb=28.0,
+        pressure_level_peak="normal", swap_delta_mb=0.0, panics_delta=0, zone="hot_ram", stopped_reason="",
+    )
+    boundary_swap_pt = EnvelopePoint(
+        model_id=SPEC.id, mode="staggered", prefix_mode="independent", n_sessions=8, max_in_flight=2,
+        context_tokens=131_072, label="staggered:indep:N8:M2:128K", rounds=2, ok_requests=16, total_requests=16,
+        all_ok=True, prefill_rejected_count=0, prefill_throttled_events=0, hot_cache_evictions=12,
+        ssd_loads=8, ssd_saves=8, ssd_evictions=0, round1_ttft_p50_s=20.0, round2_ttft_p50_s=3.5,
+        round2_ttft_p95_s=4.5, round2_cached_frac_mean=0.90, per_agent_decode_tps_mean=75.0,
+        aggregate_decode_tps=120.0, peak_wired_gb=48.2, peak_omlx_footprint_gb=46.0,
+        pressure_level_peak="soft", swap_delta_mb=866.12, panics_delta=0, zone="unsafe",
+        stopped_reason="pressured_swap_mb=866.12",
+    )
+    write_json(results_dir / SPEC.id / "agentic.json", [_dummy_trial_res("bugfix_reverse/t1", 0)])
+    write_json(results_dir / SPEC.id / "envelope.json", [healthy_pt, boundary_swap_pt])
+
+    rep = check_parity(results_dir, [SPEC.id])
+    assert rep.ok, [str(e) for e in rep.errors]
+    assert any(i.check == "health.swap" and i.severity == "warning" for i in rep.issues)
+
+    cards = generate_all_reports(models_dir, results_dir, hardware={})
+    assert cards[0].swap_mb_total == pytest.approx(0.0)
+    assert cards[0].peak_wired_gb == pytest.approx(29.0)
+    lb = (results_dir / "LEADERBOARD.md").read_text()
+    assert "| OK |" in lb
+
+    # If *all* Track D cells are unhealthy/stopped, ModelBundle.healthy must be False.
+    b_all_bad = build_bundle(SPEC, {}, [], [], [_dummy_trial_res("bugfix_reverse/t1", 0)], {}, envelope=[boundary_swap_pt])
+    assert b_all_bad.healthy is False
+
+    # Any panic in Track D must still error in parity & fail health.
+    panic_pt = EnvelopePoint(**{**boundary_swap_pt.__dict__, "panics_delta": 1, "stopped_reason": "kernel_panic"})
+    write_json(results_dir / SPEC.id / "envelope.json", [healthy_pt, panic_pt])
+    rep_panic = check_parity(results_dir, [SPEC.id])
+    assert not rep_panic.ok
+    assert any(i.check == "health.panic" and i.severity == "error" for i in rep_panic.issues)
+
+    # 2. Sweep 1 swap boundary stop breaks only that inner N loop and still runs Sweep 2 (staggered).
+    class SwapSrv:
+        model_id = SPEC.id
+        base_url = "http://mock"
+
+        def clear_hot_cache(self) -> dict[str, Any]:
+            return {}
+
+        def clear_ssd_cache(self) -> dict[str, Any]:
+            return {}
+
+        def get_admin_stats(self) -> dict[str, Any]:
+            return {"runtime_cache": {"models": [{"id": self.model_id}]}}
+
+        def get_admin_activity(self) -> dict[str, Any]:
+            return {"active_models": {"memory_pressure": {"current_bytes": 26 * 1024**3, "pressure_level": "normal"}}}
+
+        def log_offset(self) -> int:
+            return 0
+
+        def scan_log_since(self, _off: int) -> LogEvents:
+            return LogEvents()
+
+    swap_state = {"burst_hit_64k": False, "reads": 0}
+
+    def swap_mem() -> MemSnapshot:
+        swap_state["reads"] += 1
+        # Spike swap to 680 MB during the 64K burst cell, then stay stable (0 delta) in Sweep 2.
+        used = 700.0 if swap_state["burst_hit_64k"] else 20.0
+        return MemSnapshot(
+            ts=0.0, wired_gb=30.0, free_gb=20.0, active_gb=20.0, inactive_gb=4.0,
+            compressed_gb=0.0, swap_used_mb=used, swap_total_mb=1024.0, vm_pressure="normal",
+        )
+
+    def swap_handler(request: httpx.Request) -> httpx.Response:
+        msgs = json.loads(request.content)["messages"]
+        txt = str(msgs[0]["content"]) + str(msgs[1]["content"])
+        if "ACME-" in txt and len(txt) > 150_000:
+            swap_state["burst_hit_64k"] = True
+        else:
+            swap_state["burst_hit_64k"] = False
+        body = _completion_stream(content="OK", reasoning="", finish="stop", reasoning_tokens=0)
+        return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    cfg = EnvelopeConfig(
+        burst_ns=[2],
+        contexts=[32_768, 65_536, 131_072],
+        staggered_n=2,
+        staggered_in_flight=[1],
+        transport=httpx.MockTransport(swap_handler),
+        probes=HostProbes(mem=swap_mem, panics=lambda: 0),
+        poll_interval_s=0.05,
+    )
+    pts = asyncio.run(run_envelope_suite(SwapSrv(), SPEC, cfg, log=lambda _m: None))
+    burst_ctxs = [p.context_tokens for p in pts if p.mode == "burst"]
+    stag_ctxs = [p.context_tokens for p in pts if p.mode == "staggered"]
+    # Burst N=2 stopped after 64K swap spike (before 131072), yet Sweep 2 staggered still ran!
+    assert burst_ctxs == [32_768, 65_536]
+    assert len(stag_ctxs) >= 1
+
+
+

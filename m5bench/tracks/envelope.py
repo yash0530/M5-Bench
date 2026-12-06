@@ -403,7 +403,7 @@ async def measure_cell(
         zone=zone,
         stopped_reason=stopped_reason,
     )
-    fatal = panics_delta > 0 or pressured_swap
+    fatal = panics_delta > 0
     return point, fatal
 
 
@@ -426,9 +426,9 @@ async def run_envelope_suite(
     }
 
     # Sweep 1: Burst (shared prefix, max_in_flight = N)
-    fatal_abort = False
+    panic_abort = False
     for n in sorted(set(cfg.burst_ns)):
-        if fatal_abort:
+        if panic_abort:
             break
         for ctx in contexts:
             pt, fatal = await measure_cell(
@@ -450,15 +450,15 @@ async def run_envelope_suite(
                 + (f" STOP({pt.stopped_reason})" if pt.stopped_reason else "")
             )
             if fatal:
-                fatal_abort = True
+                panic_abort = True
                 break
             if pt.stopped_reason:
                 break
 
     # Sweep 2: Staggered SSD-spill (independent sessions, zero shared prefix, N=8)
-    if not fatal_abort and cfg.staggered_n > 0:
+    if not panic_abort and cfg.staggered_n > 0:
         for m in sorted(set(cfg.staggered_in_flight)):
-            if fatal_abort:
+            if panic_abort:
                 break
             for ctx in contexts:
                 pt, fatal = await measure_cell(
@@ -480,7 +480,7 @@ async def run_envelope_suite(
                     + (f" STOP({pt.stopped_reason})" if pt.stopped_reason else "")
                 )
                 if fatal:
-                    fatal_abort = True
+                    panic_abort = True
                     break
                 if pt.stopped_reason:
                     break

@@ -143,11 +143,7 @@ def check_envelope_d(model_id: str, points: list[dict[str, Any]], rep: ParityRep
         if int(p.get("panics_delta") or 0) > 0:
             rep.add("error", model_id, "health.panic", f"{where} saw {p['panics_delta']} kernel panic(s)")
         swap = float(p.get("swap_delta_mb") or 0)
-        if swap > SWAP_HARD_ERROR_MB:
-            rep.add("error", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB")
-        elif swap > SWAP_NOISE_FLOOR_MB and not _is_low_wired_normal_pressure(p):
-            rep.add("error", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB under pressure")
-        elif swap > 0:
+        if swap > 0:
             rep.add("warning", model_id, "health.swap", f"{where} swap grew {p['swap_delta_mb']} MB (envelope boundary)")
         rej = int(p.get("prefill_rejected_count") or 0)
         zone = str(p.get("zone") or "")

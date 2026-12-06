@@ -310,6 +310,21 @@ def _bundles_wired_limits(bundles: Sequence[ModelBundle]) -> tuple[float, float]
     return max(limits, key=lambda pair: (pair[0], pair[1]))
 
 
+def _env_point_healthy(p: EnvelopePoint) -> bool:
+    return (
+        bool(p.all_ok)
+        and not p.stopped_reason
+        and str(p.zone or "") not in ("unsafe", "rejected")
+        and (p.panics_delta or 0) == 0
+    )
+
+
+def _env_active_points(points: Sequence[EnvelopePoint]) -> list[EnvelopePoint]:
+    """Non-boundary-stop Track D cells when any exist, else all cells (so all-failing Track D is caught)."""
+    healthy = [p for p in points if _env_point_healthy(p)]
+    return healthy if healthy else list(points)
+
+
 @dataclass
 class ModelBundle:
     """Card plus the raw per-track data needed for charts and the leaderboard."""
@@ -387,7 +402,7 @@ class ModelBundle:
                 (str(p.pressure_level or ""),),
             ):
                 return False
-        for p in self.envelope:
+        for p in _env_active_points(self.envelope):
             if _violates(
                 _num(p.swap_delta_mb) or 0.0,
                 _num(p.peak_wired_gb) or 0.0,
@@ -408,6 +423,8 @@ class ModelBundle:
                 return False
         if self.context and c.max_healthy_ctx_tokens <= 0:
             return False
+        if self.envelope and not any(_env_point_healthy(p) for p in self.envelope):
+            return False
         if any((_num(t.peak_wired_gb) or 0.0) > healthy_wired_gb for t in self.agentic):
             return False
         if self.concurrency and not any((_num(p.peak_wired_gb) or 0.0) <= healthy_wired_gb and _point_is_clean(p) for p in self.concurrency):
@@ -417,7 +434,7 @@ class ModelBundle:
             [_num(p.peak_wired_gb) or 0.0 for p in self.concurrency if p.all_ok]
             + [_num(p.peak_wired_gb) or 0.0 for p in self.context if p.ok or not p.stopped_reason]
             + [_num(t.peak_wired_gb) or 0.0 for t in self.agentic]
-            + [_num(p.peak_wired_gb) or 0.0 for p in self.envelope if p.all_ok and not p.stopped_reason]
+            + [_num(p.peak_wired_gb) or 0.0 for p in self.envelope if _env_point_healthy(p)]
         )
         return bool(non_stop_wired) and max(non_stop_wired) <= healthy_wired_gb
 
@@ -612,11 +629,12 @@ def build_bundle(
     else:
         kv_hit = 100.0 * (_first(_mean(p.turn2_cached_frac_mean for p in conc_default), _mean(p.warm_cached_frac for p in ctx), 0.0))
 
+    env_active = _env_active_points(envelope_pts)
     peak_wired = _max(
         [p.peak_wired_gb for p in conc]
         + [p.peak_wired_gb for p in ctx if p.ok or not p.stopped_reason]
         + [t.peak_wired_gb for t in agentic]
-        + [p.peak_wired_gb for p in envelope_pts if p.all_ok and not p.stopped_reason]
+        + [p.peak_wired_gb for p in envelope_pts if _env_point_healthy(p)]
         + ([fidelity.get("peak_wired_gb")] if fidelity else [])
     ) or 0.0
     swap = sum(
@@ -625,7 +643,7 @@ def build_bundle(
             [p.swap_delta_mb for p in conc]
             + [p.swap_delta_mb for p in ctx]
             + [t.swap_delta_mb for t in agentic]
-            + [p.swap_delta_mb for p in envelope_pts]
+            + [p.swap_delta_mb for p in env_active]
             + ([fidelity.get("swap_delta_mb")] if fidelity else [])
         )
     )
