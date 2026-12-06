@@ -1,31 +1,34 @@
-# M5-Bench: Co-Benchmarking Quantized Agentic Coding Quality, Multi-Subagent Prefix Cache Behavior, and Unified-Memory Safety on Apple Silicon
+# M5-Bench v2.0.0: Quantization Fidelity, Multi-Turn Agentic Coding, and Joint Concurrency × Context Envelopes on Apple Silicon
 
-**Author:** Yash Patel (with autonomous instrumentation & auditing via Antigravity / M5-Bench Harness `v1.0.0`)  
-**Repository:** `github.com/yash0530/M5-Bench` · **Release:** `v1.0.0` · **Date:** December 4, 2026
+**Author:** Yash Patel (with autonomous instrumentation & auditing via Antigravity / M5-Bench Harness `v2.0.0`)  
+**Repository:** `github.com/yash0530/M5-Bench` · **Release:** `v2.0.0` · **Date:** December 6, 2026
 
 ---
 
 ## Abstract
 
-Standard local LLM evaluations measure single-turn accuracy or isolated token generation speed while ignoring the coupled physical constraints that govern real-world local coding agents: (i) multi-subagent prompt-prefix sharing vs. hot-cache eviction thrashing, (ii) long-context wired GPU memory growth against macOS Metal allocation caps, (iii) reasoning-budget latency tails under fixed wall-clock/turn budgets, and (iv) post-hoc patch scope and regression discipline. We introduce **M5-Bench**, an open-source, Harbor-compatible native macOS benchmarking suite uniting Terminal-Bench 2.0 sandboxing and failure taxonomy, FrontierCode 2.0 blocking scope/reverse-test rubrics, and white-box `oMLX` runtime telemetry across three serialized tracks (**Track A:** subagent concurrency & cache purge; **Track B:** healthy context envelope; **Track C:** 20 original offline agentic coding tasks across 5 categories).
+Standard local LLM evaluations measure single-turn accuracy or isolated token generation speed while ignoring the coupled physical constraints that govern real-world local coding agents: (i) multi-subagent prompt-prefix sharing vs. hot-cache eviction thrashing and NVMe SSD KV spillover, (ii) long-context wired GPU memory growth against macOS Metal allocation caps, (iii) pure quantization logit divergence vs. multi-turn tool-feedback error correction under fixed deadlines, and (iv) post-hoc patch scope, regression, and reverse-classical test discipline. We present **M5-Bench v2.0.0**, an open-source, Harbor-compatible native macOS benchmarking suite uniting Terminal-Bench 2.0 sandboxing and failure taxonomy, FrontierCode 2.0 blocking scope/reverse-test rubrics, and white-box `oMLX` runtime telemetry across **five serialized tracks**: **Track A** (subagent concurrency & `2GB`/`8GB` hot-cache purge), **Track B** (healthy context envelope under `52.0 GiB` Metal cap), **Track Q** (`40` deterministic greedy exact-match prompts + `20` logit-probe KL divergence evaluations), **Track C** (`40` original offline agentic coding tasks across `10` categories × `2` trials = `320` total trials), and **Track D** (2D Burst vs. Staggered `N=8` independent SSD-spill operating envelope).
 
-Evaluating four `oQe` mixed-precision quantizations of **Qwen4-35B-A3B** (`oQ4e-mtp`, `oQ5e-mtp`, `oQ6e-mtp`, `oQ8e-mtp`, 4.958–8.736 bpw with 20.5B N-gram PLE SSD-offloaded and depth-2 MTP) on an **Apple M5 Pro (`Mac17,8`, 64.0 GB unified memory, `50.0 GiB` Metal wired cap, `macOS 27.2.1`)** reveals three practical findings:
+Evaluating four `oQe` mixed-precision quantizations of **Qwen4-35B-A3B** (`oQ4e-mtp`, `oQ5e-mtp`, `oQ6e-mtp`, `oQ8e-mtp`, `4.958–8.736 bpw` with `20.5B` N-gram PLE SSD-offloaded and depth-2 MTP) on an **Apple M5 Pro (`Mac17,8`, `64.0 GB` unified memory, `52.0 GiB` / `53,248 MiB` Metal wired cap, `macOS 27.2.1`)** with **`0` kernel panics** and **`PARITY: OK (0 errors, 36 warnings)`** reveals four central findings:
 
-1. **Zero quality penalty at 4-bit mixed precision (`oQ4e`), paired with higher throughput:** With single-trial `xhigh` reasoning across 20 tasks (`80` total agentic trials), `oQ4e-mtp` (**10/20, 50.0% Pass@1**, median decode **96.8 tok/s**, **0.53 s** warm TTFT) tied `oQ5e-mtp` (**10/20, 50.0%**, **90.5 tok/s**) and slightly outperformed `oQ6e-mtp` (**9/20, 45.0%**, **85.7 tok/s**) and `oQ8e-mtp` (**9/20, 45.0%**, **77.0 tok/s**). Under memory-bandwidth-bound local inference, 20.5% slower decode at 8-bit reduces usable reasoning budget within fixed task deadlines rather than improving Pass@1 (`0` swap growth and `0` kernel panics across all 4 arms).
-2. **Hot-cache sizing (`2GB` → `8GB`) eliminates `N=8` eviction thrashing:** Sharing a 19,473-token repository prefix across 8 parallel subagents overflows a `2GB` RAM hot cache (`1.994–2.124 GB` vs. `2.147 GB` limit), causing **8 (`oQ4e`)**, **5 (`oQ5e`)**, and **6 (`oQ6e`)** hot-cache evictions; expanding `--hot-cache-max-size` to **`8GB`** drops hot-cache evictions to **`0`**, unlocking **8 purge-free concurrent subagents** on `oQ4e` and `oQ5e` while sustaining **98.4%** Turn-2 prefix caching. Meanwhile, `oQ6e` hits OS `soft` memory pressure at `N=8` (capping clean concurrency at `6`), and `oQ8e` hits `hard` pressure at `N=4` (capping clean concurrency at `1`).
-3. **The macOS `50.0 GiB` Metal wired ceiling dictates a strict bitwidth-to-context frontier:** Under `47.5 GB` guarded sweeps, maximum healthy `3/3` needle-recall context drops monotonically from **300K** (`300,426` tokens @ `45.15 GB` wired, `oQ4e`) → **256K** (`256,367` tokens @ `43.73 GB`, `oQ5e`) → **200K** (`200,705` tokens @ `44.77 GB`, `oQ6e`) → **64K** (`76,062` tokens @ `45.28 GB`, `soft` pressure, `oQ8e`). Combined across quality, latency, context capacity, and concurrency, **`qwen4-35b-a3b-oq4e` with `hot_cache_max_size = 8GB` and `max_concurrent_requests = 8`** defines the Pareto-optimal daily coding configuration on 64 GB Apple Silicon.
+1. **Removing `v1.0.0`'s latency-confounded ceilings pushes `oQ4e` to `76.25%` (`61/80`) on an even harder 40-task suite:** In `v1.0.0` (`300s` timeout, `16,384` tokens/turn, `xhigh` reasoning), **`40/42` (`95.2%`)** of failures were timeouts, max-turn exhaustion, or turn-truncation crashes rather than logic bugs. Expanding `v2.0.0` to `900s` / `40` turns / `24,576` tokens per turn at `reasoning_effort=high` with automatic length-truncation recovery eliminates `coherence` collapses (`15–20%` → `0.0–1.2%`) and reveals a flat quality plateau across `4–6` bits: **`oQ4e` (`76.25%`, `61/80`, `36/40` any-of-2)**, **`oQ6e` (`76.25%`, `61/80`, `67.5%` `Pass^2`)**, and **`oQ5e` (`75.00%`, `60/80`, `36/40` any-of-2)** all outperform **`oQ8e` (`66.25%`, `53/80`)**.
+2. **Track Q uncovers the true 4-bit → 5-bit KL knee, while mixed-precision `oQe` + multi-turn feedback compensates in coding:** Zero-noise greedy accuracy stays `95.0%–97.5%` (`38/40` on `oQ4e`/`oQ6e`, `39/40` on `oQ5e`/`oQ8e`), while logit KL divergence against `oQ8e` exhibits a sharp knee from `oQ4e` (`0.32120 nats`, `90.0%` Top-1) → `oQ5e` (`0.09268 nats`, `95.0%` Top-1) → `oQ6e` (`0.04602 nats`, `100.0%` Top-1). Yet `oQ4e`'s mixed-precision schedule (`753` per-tensor overrides keeping GDN linear-attention, shared experts, and MTP weights at higher precision) paired with iterative test-runner feedback achieves identical Pass@1 (`76.25%`) to `oQ6e`, while `oQ5e` delivers the fastest median solve time (`154.5 s` vs. `186.7 s`) and `14.6%` fewer completion tokens per solution (`12,623` vs. `14,784`).
+3. **`52.0 GiB` Metal cap (`49.0 GB` guard) unlocks `256K` context for `oQ6e` alongside `oQ5e` (`256K`) and `oQ4e` (`300K`):** With `iogpu.wired_limit_mb=53248`, `oQ4e` reaches **`300K`** (`300,426` tokens @ `44.23 GB` wired), `oQ5e` reaches **`256K`** (`256,367` tokens @ `43.38 GB`), `oQ6e` advances from `200K` (`v1.0.0`) to **`256K`** (`256,367` tokens @ `48.09 GB`, `soft` pressure, `0 MB` swap), and `oQ8e` remains pinned at **`64K`** (`76,062` tokens @ `46.19 GB`).
+4. **Track D proves `oQ4e` dominates the joint `N × Context` and staggered SSD-spill envelope:** Under shared-prefix burst load (`8GB` hot + `80GB` SSD cache), `oQ4e` completes `N=2` through **`256K`** (`4/4`, `44.73 GB`), `N=4` through **`128K`** (`8/8`, `44.62 GB`), and `N=8` through **`64K`** (`16/16`, `42.72 GB`). Under **`8` independent turn-taking sessions** (`staggered:indep`, zero shared prefix), `oQ4e` (`M=1` & `M=2`) and `oQ5e` (`M=2`) sustain **`8 × 64K`** (`16/16` requests, `100.0%` Round-2 SSD reload caching in **`1.81–3.99 s`** TTFT p50 with `0.0 MB` swap).
 
 ---
 
-## 1. Introduction & Motivation
+## 1. Introduction & What Changed in `v2.0.0`
 
-Local coding agents (e.g., Claude Code, Hermes Agent, custom multi-agent orchestrators) place fundamentally different demands on unified-memory hardware than single-turn chat:
+Local coding agents (Claude Code, Hermes Agent, multi-agent orchestrators) couple quantization bitwidth, parallel subagent KV cache residency, deep-context wired GPU memory, and thinking-budget latency:
 
-- **Prefix-sharing fan-out:** Orchestrators spawn parallel subagents sharing 15K–30K tokens of codebase/system context. While cache stores at rest deduplicate shared blocks, active GPU batch KV tensors grow linearly with concurrent request count `N`, creating a race between RAM hot-cache evictions, SSD spill traffic, Multi-Token Prediction (MTP) batch parking, and macOS kernel memory pressure.
-- **Single-session deep context:** Long-horizon debugging sessions accumulate 100K–300K+ tokens of tool output and reasoning traces, pushing Metal wired allocations toward macOS's `iogpu.wired_limit_mb` cap (`51,200 MiB = 50.0 GiB` on 64 GB hosts) where crossing into swap or kernel thrashing triggers latency cliffs or WindowServer instability.
-- **Latency-coupled reasoning accuracy:** Under reasoning-enabled models (`xhigh` effort), decode throughput directly constrains how many tokens of chain-of-thought and tool iterations fit inside a wall-clock timeout. A higher-bitwidth quant with lower `tok/s` can suffer *worse* end-to-end Pass@1 on fixed timeouts even if per-token perplexity is marginally lower.
-
-Existing public suites isolate these dimensions: Terminal-Bench 2.0 evaluates agent sandboxes in cloud containers without local KV/Metal telemetry; FrontierCode 2.0 measures surgical scope discipline without concurrency or context-envelope sweeps; inference microbenchmarks (`llama-bench`, `mlx_lm.benchmark`) ignore tool-calling loops and reasoning-budget interactions. **M5-Bench** integrates all three natively on macOS (`v1.0.0`).
+- **Prefix-sharing vs. independent-session spillover:** Parallel subagents reading the same repository deduplicate shared prefix blocks in RAM/SSD (`Track A`), whereas `8` independent turn-taking agent sessions (`Track D` staggered regime) overflow an `8 GB` RAM hot cache and must spill/reload KV blocks via NVMe SSD without tripping swap or `hard` memory pressure.
+- **`v1.0.0` → `v2.0.0` Harness & Suite Upgrades:** `v1.0.0` evaluated `20` tasks (`5` categories, `1` trial) with `300 s` deadlines, `16,384` max tokens/turn, and `xhigh` reasoning, causing `95.2%` (`40/42`) of failures to come from wall-clock/truncation exhaustion rather than reasoning errors. **`M5-Bench v2.0.0`** fixes that confounder and deepens the evaluation across five dimensions:
+  1. **Doubled Task Suite (`40` tasks across `10` categories × `2` trials = `320` trials):** Added `20` hard tasks across `algo_precision` (`O(n log n)` sweep-lines, Bellman-Ford negative cycles, Decimal orderbook, Thompson NFA), `concurrency_races` (lock-ordering deadlock, async singleflight, token-bucket clock skew, actor backpressure), `multi_hop_synthesis` (cross-spec IAM/FX/flag/fencing engines), `security_hardening` (JWT alg confusion, zip-slip, SSRF IPv4-mapped IPv6, SQLite sanitizer), and `spec_synthesis` (cron+`zoneinfo` DST, LSM-tree WAL/compaction, RFC 9111 HTTP cache, LWW+RGA CRDT). Every task satisfies `Oracle = 1.00, Nop = 0.00` (`pytest`: `97/97` passing).
+  2. **Fair Agentic Execution Envelope (`m5bench/tracks/agentic.py`):** `reasoning_effort = high`, `timeout = 900 s`, `max_turns = 40`, `max_tokens_per_turn = 24,576`, automatic length-truncation recovery nudges (aborting only after `3` consecutive truncations), multi-trial `Pass@1` with `95%` bootstrap CIs, `Pass^k` consistency, `Pass@k` (any-of-`k`), and pressure-aware swap gating (`8 MB` floor at `<45 GB` wired, `512 MB` hard abort).
+  3. **Track Q (`m5bench/tracks/fidelity.py`):** Isolates pure quantization fidelity with `40` zero-temperature (`T=0.0`, `seed=42`) exact-match prompts (`code`, `math`, `multihop`, `schema`) and `20` logit-probe prefixes measuring `D_KL(P_oQ8e || Q_quant)`, Top-1 agreement, and Mean NLL.
+  4. **Track D (`m5bench/tracks/envelope.py`):** Joint `Burst (N ∈ {2,4,8} × {32K..256K})` and `Staggered (N=8 independent sessions, M ∈ {1,2} × {32K..256K})` SSD-spillover matrix under `8 GB` hot cache + `80 GB` SSD cache.
+  5. **Dynamic `52.0 GiB` Metal Cap Awareness (`m5bench/hardware.py`):** Auto-detects `sysctl iogpu.wired_limit_mb = 53248` (`52.0 GiB`), setting `healthy_wired_gb = 49.0 GB` (preserving a `3.0 GiB` cushion).
 
 ---
 
@@ -33,144 +36,159 @@ Existing public suites isolate these dimensions: Terminal-Bench 2.0 evaluates ag
 
 ### 2.1 Hardware, OS, and Runtime Stack
 
-All measurements were collected cleanly and serialized one server process at a time under `caffeinate -is` with zero background LLM servers running:
+All runs executed serially—never more than one `oMLX` process active—under `caffeinate -is`:
 
 | Component | Measured Specification (`results/hardware.json`) |
 |---|---|
 | SoC / Machine | **Apple M5 Pro** (`Mac17,8`), `18` CPU cores (`6` performance + `12` efficiency) |
 | Unified Memory | **`64.0 GB`** (`68,719,476,736` bytes) |
-| Metal Wired Cap | **`51,200 MiB` (`50.0 GiB`)** (`sysctl iogpu.wired_limit_mb`, unmodified default) |
-| Healthy Guard | **`47.5 GB` wired abort threshold**, **`0 MB` swap growth**, **`0` kernel panics** |
-| Operating System | **`macOS 27.2.1`** (Build `26B131`), AC Power (`80%`) |
-| Inference Engine | **`oMLX` (`omlx-cli`)** with isolated `--base-path`, `--no-hf-cache`, `--paged-ssd-cache-max-size 40GB`, `memory_guard_gb = 46`, `hot_cache_write_through = true` |
+| Metal Wired Cap | **`53,248 MiB` (`52.0 GiB`)** (`sysctl iogpu.wired_limit_mb`), `49.0 GB` healthy threshold |
+| Operating System | **`macOS 27.2.1`** (Build `26B131`), AC Power |
+| Inference Engine | **`oMLX` (`omlx-cli`)** with `--no-hf-cache`, `memory_guard_gb = 46`, `hot_cache_write_through = true`, `80GB` SSD cache in Track D (`40GB` in Tracks A/B/C) |
 
 ### 2.2 Evaluated Quantizations (`Qwen4-35B-A3B` Family)
 
-We evaluate all four official `oQe` mixed-precision quantizations of **Qwen4-35B-A3B** (35B total / 3B active MoE backbone + 20.5B N-gram PLE offloaded to SSD + depth-2 MTP head, `a8_prefill_enabled = true`, `turboquant_kv_enabled = false`), sharing identical sampling (`T = 1.0`, `top_p = 0.95`, `top_k = 20`, `min_p = 0.0`, `preserve_thinking = true`):
+All four models share the **Qwen4 MoE 35B-A3B + 20.5B N-gram PLE (SSD-offloaded) + 2B depth-2 MTP** architecture (`a8_prefill_enabled = true`, `turboquant_kv_enabled = false`, `T = 1.0`, `top_p = 0.95`, `top_k = 20`, `preserve_thinking = true`):
 
-| Model ID | Quantization | Total BPW | Backbone BPW | Resident Weights (Note) | Max Wired Stop Guard |
-|---|---|---:|---:|---:|---:|
-| `qwen4-35b-a3b-oq4e` | `oQ4e-mtp` | `4.958` | `4.797` | `22.40 GB` | `47.5 GB` |
-| `qwen4-35b-a3b-oq5e` | `oQ5e-mtp` | `5.893` | `5.706` | `26.50 GB` | `47.5 GB` |
-| `qwen4-35b-a3b-oq6e` | `oQ6e-mtp` | `6.859` | `6.665` | `30.80 GB` | `47.5 GB` |
-| `qwen4-35b-a3b-oq8e` | `oQ8e-mtp` | `8.736` | `8.495` | `39.00 GB` | `47.5 GB` |
-
-### 2.3 Benchmark Tracks & Fairness Invariants
-
-- **Track A — Subagent Concurrency & Cache Purge (`m5bench/tracks/concurrency.py`):** Purges hot and SSD caches, warms a shared deterministic `19,473`-token multi-module Python repository prefix, and runs two synchronized turns across `N ∈ {1, 2, 3, 4, 6, 8}` parallel agents (`~4K`-token per-agent task suffix, `turn1_max_tokens=384`, `turn2_max_tokens=256`, `reasoning_effort=xhigh`), ablated across `--hot-cache-sizes 2GB,8GB`. Telemetry samples `vm_stat` (`0.5 s` interval), `/admin/api/stats` deltas, `/admin/api/activity`, and `server.log` events (`Lightning MTP batch parked`, `Shrank shared hot cache under memory pressure`). A concurrency level is *clean* (`max_subagents_no_purge`) iff `all_ok`, `hot_cache_evictions == 0`, `swap_delta_mb <= 0`, `panics_delta == 0`, and `pressure_level_peak ∈ {"normal", "ok"}`.
-- **Track B — Healthy Context Envelope (`m5bench/tracks/context.py`):** Purges caches and sweeps target depths `64K` (`76,062` actual tokens), `128K` (`128,573`), `200K` (`200,705`), `256K` (`256,367`), `300K` (`300,426`), `350K`, and `384K`. At each depth: a cold request measures cold prefill TTFT/throughput and 3-needle literal recall (`reasoning_effort=low`), followed by a warm prefix-cached follow-up measuring warm TTFT, `cached_tokens`, and decode retention vs. `64K`. Both preventive linear wired projection (`projected_wired_gb >= 47.5`) and live `0.5 s` polling abort requests cleanly without crossing into swap.
-- **Track C — 20-Task Agentic Coding Suite (`m5bench/tracks/agentic.py`):** Evaluates a frozen minimalist tool-calling loop (`bash`, `read_file`, `write_file`, `edit_file`, `glob_grep`, `reasoning_content` preserved across turns, `max_tokens_per_turn=16,384`, `reasoning_effort=xhigh`) inside ephemeral git sandboxes whose hidden `tests/` are injected **only after agent termination** (`m5bench/verifier.py`). The 20 original offline tasks span five 4-task categories (`bugfix_reverse`, `long_context_debug` with `~18K–21K`-token multi-file codebases, `patch_scope`, `terminal_ops`, and `tool_restraint`), all validated via `.venv/bin/pytest -v` (`72/72` passing; **`20/20` `Oracle = 1.00, Nop = 0.00`**) and audited cross-arm by `m5bench validate` (**`PARITY: OK (0 errors, 0 warnings)`**).
+| Model ID | Quantization | Total BPW | Backbone BPW | Resident Weights | Note |
+|---|---|---:|---:|---:|---|
+| `qwen4-35b-a3b-oq4e` | `oQ4e-mtp` | `4.958` | `4.797` | `22.40 GB` | `753` per-tensor overrides keeping GDN/shared/MTP layers at higher precision |
+| `qwen4-35b-a3b-oq5e` | `oQ5e-mtp` | `5.893` | `5.706` | `26.50 GB` | `5`-bit mixed precision |
+| `qwen4-35b-a3b-oq6e` | `oQ6e-mtp` | `6.859` | `6.665` | `30.80 GB` | `6`-bit mixed precision |
+| `qwen4-35b-a3b-oq8e` | `oQ8e-mtp` | `8.736` | `8.495` | `39.00 GB` | `8`-bit reference ceiling |
 
 ---
 
-## 3. Track A: Subagent Concurrency & Hot-Cache Ablation
-
-![Track A: Concurrency & Cache-Purge Envelope](results/charts/concurrency_cache_purge.png)
-
-### 3.1 `2GB` vs. `8GB` Hot-Cache Threshold
-
-Across `N = 1..8` parallel coding agents sharing `19,473` prefix tokens plus unique per-agent suffixes, the working set reaches **`2.443–2.445 GB`** at `N=8`. Under the default `2GB` (`2,147,483,648` bytes) budget, hot cache saturates between `N=6` (`1.891–1.954 GB`) and `N=8` (`1.994–2.124 GB`):
-
-| Model | Hot Cache `2GB` Max Clean `N` (`Evict @ N=8`) | Hot Cache `8GB` Max Clean `N` (`Evict @ N=8`) | `Hot Used @ N=8 (8GB)` | `oQ4e`/`oQ5e`/`oQ6e` `Agg Decode @ N=8 (8GB)` | Turn-2 Cached (`8GB`) | Peak Wired @ Max Audited `N` (`8GB`) | Limiting Bottleneck |
-|---|---:|---:|---:|---:|---:|---:|---|
-| **`oQ4e`** | `6` (`8` evicts) | **`8`** (`0` evicts) | `2.443 GB` | **`78.77 tok/s`** | `98.39%` | `37.50 GB` (`N=8`) | Clean through `N=8` |
-| **`oQ5e`** | `6` (`5` evicts) | **`8`** (`0` evicts) | `2.445 GB` | `70.55 tok/s` | `98.39%` | `40.62 GB` (`N=8`) | Clean through `N=8` |
-| **`oQ6e`** | `6` (`6` evicts) | **`6`** (`0` evicts) | `2.313 GB` | `70.56 tok/s` (`soft`) | `98.39%` | `43.15 GB` (`N=8`) | OS `soft` pressure at `N=8` |
-| **`oQ8e`** | **`1`** (stops @ `N=4` `hard`) | **`1`** (stops @ `N=4` `hard`) | `1.299 GB` (`@N=4`) | `65.05 tok/s` (`@N=4`, `hard`) | `98.39%` | `47.88 GB` (`N=4`) | OS `soft` @ `N=2`, `hard` @ `N=4` |
-
-### 3.2 Key Observations from `oMLX` Telemetry
-
-1. **Zero-eviction scaling up to `N=8` on `oQ4e` and `oQ5e`:** Raising `--hot-cache-max-size` from `2GB` to `8GB` eliminates `100%` of hot-cache evictions (`8 → 0` on `oQ4e`, `5 → 0` on `oQ5e`, `6 → 0` on `oQ6e`) and keeps `Turn-2` prefix cache hit rates at **`98.39%–98.40%`** with `Turn-2 TTFT p50 = 2.74 s` (`oQ4e @ N=8`).
-2. **Non-deduplicated GPU KV bounds `oQ6e` and `oQ8e` regardless of hot cache:** While RAM/SSD prefix caches deduplicate shared prefixes (`1.92 GB → 2.44 GB` from `N=6 → N=8`), in-flight batch KV allocations still push wired memory upward (`43.15 GB` on `oQ6e @ N=8`, triggering `soft` pressure; `44.75 GB` on `oQ8e @ N=2` `soft`, `47.88–48.05 GB` @ `N=4` `hard`). Thus, even with `8GB` hot cache, `oQ6e` drops to `N=6` clean concurrency and `oQ8e` is strictly single-agent (`N=1`) for zero-pressure operation.
-3. **SSD & GDN Sidecar Health:** Across every clean run (`oQ4e`, `oQ5e`, `oQ6e`), `ssd_evictions == 0`, `ssd_write_drops == 0`, `gdn_checkpoint_walkbacks == 0`, and `mtp_parked == False` (`N=1..8` decoded cleanly with MTP enabled; peak aggregate throughput reached **`85.32 tok/s`** on `oQ4e @ N=3, 2GB` and **`83.86 tok/s`** at `N=4, 8GB`).
-
----
-
-## 4. Track B: Healthy Context Envelope Under the `50 GiB` Metal Cap
-
-![Track B: Context Health Envelope](results/charts/context_health_envelope.png)
-
-Every model achieved **`3/3` (100%) literal needle recall** at every executed context depth, **0.0 MB swap delta**, and **0 kernel panics** — demonstrating that the ceiling on Apple Silicon UMA is set sharply by wired memory capacity and bandwidth-bound prefill/decode latency rather than recall collapse:
-
-| Model | Healthy Ceiling | Actual Prompt Tokens @ Max Healthy | Cold TTFT @64K / @Max Healthy | Cold Prefill @64K / @Max Healthy | Warm Decode @64K / @Max Healthy | Decode Retention @Max | Wired @Max Healthy | Clean Stop Depth & Reason |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| **`oQ4e`** | **`300K`** | `300,426` | `26.05 s` / `128.07 s` | **`2,919.7`** / `2,345.8` tok/s | `64.18` / `7.90` tok/s | `12.31%` | `45.15 GB` | `350K` (`projected_wired_gb=49.86`) |
-| **`oQ5e`** | **`256K`** | `256,367` | `28.49 s` / `113.72 s` | `2,670.0` / `2,254.3` tok/s | `58.87` / `32.46` tok/s | `55.14%` | `43.73 GB` | `300K` (`hard_stop_wired_gb: 47.72 >= 47.50 GB`, peak `47.92 GB`, `soft`) |
-| **`oQ6e`** | **`200K`** | `200,705` | `29.10 s` / `87.28 s` | `2,613.9` / `2,299.7` tok/s | **`64.93`** / `38.60` tok/s | `59.45%` | `44.77 GB` | `256K` (`hard_stop_wired_gb: 48.08 >= 47.50 GB`, `soft`) |
-| **`oQ8e`** | **`64K`** | `76,062` | `29.77 s` / `29.77 s` | `2,554.8` / `2,554.8` tok/s | `63.07` / `63.07` tok/s | `100.0%` | `45.28 GB` (`soft`) | `128K` (`projected_wired_gb=48.60`) |
-
-### Architectural Takeaways from Track B
-
-- **One bit of quantization costs ~44K–56K tokens of safe single-session context:** Moving from `oQ4e` (`22.4 GB` weights) to `oQ5e` (`26.5 GB`), `oQ6e` (`30.8 GB`), and `oQ8e` (`39.0 GB`) consumes `~4.1–8.2 GB` of the static `50.0 GiB` Metal ceiling per quantization tier, stepping the maximum healthy context down from **`300K` → `256K` → `200K` → `64K`**.
-- **Prefix caching rescues warm TTFT even at `300K`:** With `99.86%–99.96%` warm prefix cache hit rates, Turn-2 TTFT drops from **`128.07 s` → `2.89 s`** (`44.3×` speedup) at `300K` on `oQ4e` and **`113.72 s` → `2.83 s`** (`40.2×`) at `256K` on `oQ5e`.
-- **Note on the `oQ4e` decode dip vs. `256K`:** At `64K` warm decode (`64.18 tok/s`), `oQ4e` dipped at `128K`–`200K` (`27.02` → `23.33 tok/s`), recovered at `256K` (`31.27 tok/s`), and fell sharply at `300K` (`7.90 tok/s`, `free_gb_min=0.11 GB`), indicating that **`<= 256K`** is the high-throughput comfort zone even though `300K` executes safely without swap.
-
----
-
-## 5. Track C: 20-Task Agentic Coding Quality & Failure Taxonomy
-
-![Track C: Agentic Failure Taxonomy](results/charts/agentic_failure_taxonomy.png)
-
-### 5.1 Aggregate Quality, Latency, and Efficiency
-
-Across all 20 offline tasks (`80` trials total, `--reasoning-effort xhigh`, `0` infrastructure errors, `0` kernel panics, `0.0 MB` swap):
-
-| Rank | Model | Quant (`BPW`) | Pass@1 (`Tasks`) | First-Try Clean | Blockers Passed | Reverse-Test Pass | Schema Viol. | Warm TTFT p50 | Median Decode (tok/s) | Median Solve Wall | Total Reasoning Tok | Total Wall | Solved / Hr | Peak Wired (All Tracks) | Health |
-|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
-| **1** | **`oQ4e`** | `4.958` | **`50.0%` (`10/20`)** | `45.0%` (`9/20`) | `60.0%` (`12/20`) | `12.5%` (`1/8`) | `0.22%` | **`0.53 s`** | **`96.8`** | **`148 s`** (`212 s` all) | `274,054` | `4,834.6 s` | `7.45` | `45.15 GB` | **PASS** |
-| **2** | **`oQ5e`** | `5.893` | **`50.0%` (`10/20`)** | **`50.0%` (`10/20`)** | **`65.0%` (`13/20`)** | **`14.3%` (`1/7`)** | **`0.00%`** | `0.61 s` | `90.5` | `174 s` (`260 s` all) | `249,355` | **`4,739.6 s`** | **`7.60`** | **`43.73 GB`** | **PASS** |
-| **3** | **`oQ6e`** | `6.859` | `45.0%` (`9/20`) | `45.0%` (`9/20`) | `50.0%` (`10/20`) | `12.5%` (`1/8`) | `0.00%` | `0.67 s` | `85.7` | `200 s` (`274 s` all) | `252,662` | `5,452.6 s` | `5.94` | `44.77 GB` | **PASS** |
-| **4** | **`oQ8e`** | `8.736` | `45.0%` (`9/20`) | `45.0%` (`9/20`) | `60.0%` (`12/20`) | `0.0%` (`0/7`) | `0.00%` | `0.73 s` | `77.0` | `168 s` (`273 s` all) | `260,647` | `5,268.2 s` | `6.15` | **`48.05 GB`** | **FAIL** |
-
-*(Note: Reverse-test pass denominators reflect trials where the post-agent verifier reached reverse-test evaluation before a timeout/abort — `8` for `oQ4e`/`oQ6e`, `7` for `oQ5e`/`oQ8e`; `1/8` and `1/7` reflect `1` passing reverse test. Card median decode values reflect 20-trial `statistics.median`: `96.83`, `90.47`, `85.65`, `76.95` tok/s rounded to 1 decimal.)*
-
-### 5.2 Per-Category Pass Rates & Failure Taxonomy
-
-| Category (`n=4` each) | `oQ4e` | `oQ5e` | `oQ6e` | `oQ8e` | Primary Bottleneck Observed |
-|---|---:|---:|---:|---:|---|
-| **`tool_restraint`** | **`4/4` (`100%`)** | **`4/4` (`100%`)** | **`4/4` (`100%`)** | `3/4` (`75%`) | `oQ8e` failed `03_readonly_config_audit` (`16,481` reasoning tok overthink loop) |
-| **`patch_scope`** | `3/4` (`75%`) | **`4/4` (`100%`)** | `3/4` (`75%`) | **`4/4` (`100%`)** | `oQ4e` & `oQ6e` hit `16,384`-tok turn limit + scope break on `02_cache_stampede_lease` |
-| **`terminal_ops`** | **`2/4` (`50%`)** | `1/4` (`25%`) | `1/4` (`25%`) | **`2/4` (`50%`)** | Timeouts / max-turn exhaustion (`oQ5e`, `oQ6e`, `oQ8e/01`) and test regressions (`coherence` on `oQ4e/01`, `oQ5e/04`, `oQ8e/04`) |
-| **`long_context_debug`** | **`1/4` (`25%`)** | **`1/4` (`25%`)** | `0/4` (`0%`) | `0/4` (`0%`) | `oQ4e`/`oQ5e` solved `03_event_sourcing_snapshot_skew`; `oQ6e`/`oQ8e` timed out or broke scope |
-| **`bugfix_reverse`** | `0/4` (`0%`) | `0/4` (`0%`) | **`1/4` (`25%`)** | `0/4` (`0%`) | `oQ6e` solved `04_semver_prerelease_precedence`; `oQ4e`/`oQ5e`/`oQ8e` timed out in `xhigh` |
-
-Across all 80 trials, **non-infrastructure failures split overwhelmingly into `execution` (`30–35%` = `6–7` trials/model)** and **`coherence` (`15–20%` = `3–4` trials/model)**, with **`verification` at `0–5%` (`0–1` trial/model)** and **`infrastructure` at `0%`**:
-
-1. **Reasoning-token truncation & thinking-loop wall-clock tax:** At `reasoning_effort = xhigh`, models routinely hit the `16,384`-token `max_tokens_per_turn` ceiling in a single turn (for example, `oQ4e` on `bugfix_reverse/03`, `long_context_debug/01`, `patch_scope/02`, `terminal_ops/01`; `oQ5e` on `long_context_debug/01, 02, 04`, `terminal_ops/04`; `oQ6e` on `bugfix_reverse/03`, `long_context_debug/01`, `patch_scope/02`, `terminal_ops/03`; `oQ8e` on `long_context_debug/01, 04`, `terminal_ops/04`, `tool_restraint/03`). When decoded at `77.0 tok/s` (`oQ8e`) vs. `96.8 tok/s` (`oQ4e`), a single `16K`-token reasoning turn burns **`~213 s` vs. `~169 s`** of a `300 s` task deadline — explaining why `oQ8e` failed `long_context_debug` (`0/4`) and `bugfix_reverse` (`0/4`) by timing out (`execution`), despite `4/4` on `patch_scope`.
-2. **Negligible quantization degradation on `oQe` MoE:** Between `4.958 bpw` (`oQ4e`) and `8.736 bpw` (`oQ8e`), Pass@1 did not rise (`50% → 50% → 45% → 45%`). With `n=20` single-trial binomial variance (`SE ≈ 11.2%`), the `50%` vs `45%` difference (`1` task) is within single-trial stochastic noise — establishing that **`oQ4e` loses zero measurable agentic coding capability relative to `oQ5e`–`oQ8e` on this suite**, while preserving decisive advantages in speed (`+25.7%` faster median decode vs `oQ8e`), concurrency (`8×` vs `1×`), and context headroom (`3.95×` actual tokens, `4.69×` nominal target depth vs `oQ8e`).
-
----
-
-## 6. Pareto Frontier & Daily-Driver Recommendation
+## 3. Master Leaderboard & Cross-Track Summary
 
 ![Quality vs Memory Pareto Frontier](results/charts/pareto_quality_vs_memory.png)
 
-Plotting **Track C Pass@1 (%)** against **all-track Peak Wired Memory (GB)** (`oQ4e` `45.15 GB`, `oQ5e` `43.73 GB`, `oQ6e` `44.77 GB`, `oQ8e` `48.05 GB`):
+| # | Model | Pass@1 (`80` trials) | 95% Bootstrap CI | Tasks (Any-of-2) | `Pass^2` | Greedy Q | KL vs `oQ8e` | Warm TTFT p50 | Decode (tok/s) | Peak Wired | Max Subagents (`2G`/`8G`) | Healthy Ctx (`52 GiB`) | Quality / GB | Health |
+|---:|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---:|
+| **1** | **`oQ4e-mtp`** | **`76.2%`** (`61/80`) | `[65.0%, 86.2%]` | **`36/40`** (`90.0%`) | `62.5%` | `95.0%` (`38/40`) | `0.3212` | **`0.48 s`** | **`91.6`** | `44.73 GB` | `6` / **`8`** | **`300K`** | **`1.705`** | **OK** |
+| **2** | **`oQ6e-mtp`** | **`76.2%`** (`61/80`) | `[63.7%, 87.5%]` | `34/40` (`85.0%`) | **`67.5%`** | `95.0%` (`38/40`) | **`0.0460`** | `0.55 s` | `84.3` | `48.09 GB` | `6` / `6` | `256K` | `1.586` | **OK** |
+| **3** | **`oQ5e-mtp`** | `75.0%` (`60/80`) | `[63.7%, 85.0%]` | **`36/40`** (`90.0%`) | `60.0%` | **`97.5%`** (`39/40`) | `0.0927` | `0.52 s` | `87.9` | **`44.19 GB`** | `6` / **`8`** | `256K` | `1.697` | **OK** |
+| **4** | **`oQ8e-mtp`** | `66.2%` (`53/80`) | `[53.8%, 78.8%]` | `31/40` (`77.5%`) | `55.0%` | **`97.5%`** (`39/40`) | `0.0000` | `0.60 s` | `76.2` | `48.05 GB` | `1` / `1` | `64K` | `1.379` | **OK** |
 
-- **`qwen4-35b-a3b-oq4e` (`oQ4e-mtp`)** is the **#1 overall recommendation** for daily local coding agents on Apple Silicon 64 GB UMA (`Pass@1 = 50.0%`, `warm TTFT p50 = 0.53 s`, `decode = 96.8 tok/s`, **`300K`** healthy context, **`8`** purge-free subagents with `--hot-cache-max-size 8GB`, `22.40 GB` weights, `0 MB` swap, `0` panics).
-- **`qwen4-35b-a3b-oq5e` (`oQ5e-mtp`)** is the **runner-up / lowest-peak-wired healthy profile** (`Pass@1 = 50.0%`, `100%` on `patch_scope` and `tool_restraint`, `0.00%` schema violations, peak wired across Tracks A–C capped cleanly at `43.73 GB`, **Quality/GB = `1.143`**, **`256K`** healthy context, **`8`** clean subagents @ `8GB`).
-- **`oQ6e`** (`200K`, `6` subagents) and **`oQ8e`** (`64K`, `1` clean subagent, `48.05 GB` > `47.5 GB` threshold during Track A `N=4`) surrender context and concurrency headroom on 64 GB machines without improving Pass@1.
-
----
-
-## 7. Threats to Validity & Future Work
-
-1. **Single-trial sample size (`n=1` per quant × 20 tasks):** With `20` tasks per quant (`SE ≈ 11%` at `p = 0.5`), the `1`-task spread (`10/20` vs `9/20`) between `oQ4e/oQ5e` and `oQ6e/oQ8e` should be interpreted as parity in quality rather than proof that lower bitwidth beats 8-bit in pure reasoning accuracy; rather, `oQ4e` wins unambiguously on the **latency × memory × context × concurrency** Pareto frontier at equivalent measured quality. Multi-trial `pass^k` (`k=3`) and lower reasoning-effort comparisons (`high` vs `xhigh`) are natural next experiments.
-2. **Task wall-clock (`300 s–420 s`) coupling to `xhigh` reasoning:** Using a `16,384`-token per-turn ceiling with `xhigh` effort amplified `execution` timeouts when models entered deep verification loops; evaluating `reasoning_effort = medium/high` on `M5-Bench` will quantify the thinking-budget Pareto curve directly.
-3. **Hardware specificity:** Results generalize to 64 GB Apple Silicon hosts operating under macOS `50.0 GiB` default Metal wired caps (`iogpu.wired_limit_mb=51200`); `128 GB`+ M-series hosts remove the Track B/Track A `oQ6e`/`oQ8e` capacity wall while preserving the bandwidth-limited `tok/s` scaling ordering.
+*(All 4 arms passed `m5bench validate` with `PARITY: OK (0 errors, 36 warnings)` and `0` kernel panics. `oQ4e` recorded one benign OS background swap tick of `47.12 MB` during an agentic trial at `27.2 GB` wired / `normal` pressure; `oQ5e`/`oQ6e`/`oQ8e` recorded `0.0 MB` swap across Tracks A, B, Q, and C.)*
 
 ---
 
-## 8. Reproducibility
+## 4. Track Q: Quantization Fidelity, KL Knee & Multi-Turn Compensation
 
-All task definitions, Harbor sandboxes, FrontierCode verifiers, `oMLX` telemetry collectors, raw result JSONs (`results/<model_id>/{concurrency,context,agentic}.json`), model cards (`results/cards/`), charts (`results/charts/`), and `REPORT.html` are versioned at tag `v1.0.0`:
+![Track Q & Pass^k Reliability](results/charts/quant_fidelity_and_reliability.png)
+
+Track Q isolates weight-quantization information loss at `T = 0.0` (`seed = 42`) without sampling noise or task-deadline timeouts:
+
+| Model | Exact Match (`n=40`) | Code (`10`) | Math (`10`) | Multihop (`10`) | Schema (`10`) | KL vs `oQ8e` ↓ | Top-1 Agree ↑ | Mean NLL ↓ | Peak Wired |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`oQ8e-mtp`** | **`39/40` (`97.5%`)** | `100%` | **`90%`** | `100%` | `100%` | `0.00000` | **`100.0%`** | **`0.07515`** | `43.42 GB` |
+| **`oQ6e-mtp`** | `38/40` (`95.0%`) | `100%` | `80%` | `100%` | `100%` | **`0.04602`** | **`100.0%`** | `0.11224` | `35.90 GB` |
+| **`oQ5e-mtp`** | **`39/40` (`97.5%`)** | `100%` | **`90%`** | `100%` | `100%` | `0.09268` | `95.0%` | `0.15067` | `31.62 GB` |
+| **`oQ4e-mtp`** | `38/40` (`95.0%`) | `100%` | `80%` | `100%` | `100%` | `0.32120` | `90.0%` | `0.51272` | **`27.90 GB`** |
+
+**Why does `oQ4e` match `oQ6e` in Track C (`76.25%`) despite a `7×` higher KL (`0.3212` vs. `0.0460`)?**
+1. **The 4-bit → 5-bit KL knee is concentrated in non-code/borderline logits:** Next-token KL drops sharply from `0.3212` (`oQ4e`) → `0.0927` (`oQ5e`, `3.47×` lower) → `0.0460` (`oQ6e`), and `oQ4e` misses 1 extra single-shot math prompt (`80%` vs `90%`). On deterministic `code`, `multihop`, and `schema` probes, `oQ4e` already scores `100%`.
+2. **Mixed-precision `oQe` preservation + agentic test feedback:** `oQ4e` retains `753` sensitive tensor overrides (GDN linear attention projections, shared experts, and MTP layers) at higher precision. In multi-turn coding, running `pytest` in the sandbox catches minor token slips on the next turn (`90.0%` Any-of-2 on `oQ4e`), trading `+17.1%` more completion tokens (`14,784` vs. `12,623` median on `oQ5e`) for equivalent final Pass@1.
+3. **`oQ5e` is the token-efficiency sweet spot:** With `3.47×` lower KL than `oQ4e`, `oQ5e` solves tasks in the shortest median wall time (**`154.5 s`** vs. `186.7 s` `oQ4e` / `187.8 s` `oQ6e`) and **`10.87` solved tasks/hr** (`14.6%` fewer tokens than `oQ4e`), while **`oQ6e`** posts the highest single-trial-to-trial repeatability (**`Pass^2 = 67.5%`**, `27/40` solved on both attempts).
+
+---
+
+## 5. Track C: 40-Task Agentic Coding & Failure Taxonomy
+
+![Track C: Agentic Failure Taxonomy](results/charts/agentic_failure_taxonomy.png)
+
+Across **`320` agentic trials** (`40` tasks × `2` trials × `4` quants, `reasoning_effort = high`, `900 s` timeout, `40` turns, `24,576` max tokens/turn, length-truncation recovery):
+
+| Model | Pass@1 | `Pass^2` | Any-of-2 | Blockers | Reverse | First-Try | Schema Viol. | Med Solve Wall | Med Compl. Tok | Solved / Hr | Failures (`Exec` / `Coher` / `Verify` / `Infra`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **`oQ4e`** | **`76.2%`** (`61/80`) | `62.5%` | **`90.0%`** | `77.5%` | `74.6%` | **`67.5%`** | `1.15%` | `186.7 s` | `14,784` | `9.95` | **`5`** / **`0`** / `14` / `0` |
+| **`oQ6e`** | **`76.2%`** (`61/80`) | **`67.5%`** | `85.0%` | **`78.8%`** | `76.4%` | `66.2%` | **`0.96%`** | `187.8 s` | `14,019` | `10.01` | **`5`** / **`0`** / `14` / `0` |
+| **`oQ5e`** | `75.0%` (`60/80`) | `60.0%` | **`90.0%`** | `77.5%` | **`78.2%`** | `62.5%` | `1.11%` | **`154.5 s`** | `12,623` | **`10.87`** | `8` / `1` / **`11`** / `0` |
+| **`oQ8e`** | `66.2%` (`53/80`) | `55.0%` | `77.5%` | `68.8%` | `69.6%` | `58.8%` | `1.45%` | `164.1 s` | **`11,700`** | `8.42` | `8` / **`0`** / `19` / `0` |
+
+### Per-Category Pass Rates (`n=8` trials / category)
+
+| Category | `oQ4e` | `oQ5e` | `oQ6e` | `oQ8e` |
+|---|---:|---:|---:|---:|
+| `patch_scope` | **`8/8` (`100%`)** | `7/8` (`87.5%`) | **`8/8` (`100%`)** | **`8/8` (`100%`)** |
+| `tool_restraint` | `6/8` (`75.0%`) | **`8/8` (`100%`)** | **`8/8` (`100%`)** | **`8/8` (`100%`)** |
+| `terminal_ops` | `7/8` (`87.5%`) | `7/8` (`87.5%`) | **`8/8` (`100%`)** | **`8/8` (`100%`)** |
+| `bugfix_reverse` | **`7/8` (`87.5%`)** | `5/8` (`62.5%`) | `6/8` (`75.0%`) | `6/8` (`75.0%`) |
+| `long_context_debug` | `6/8` (`75.0%`) | **`7/8` (`87.5%`)** | **`7/8` (`87.5%`)** | `5/8` (`62.5%`) |
+| `concurrency_races` | `6/8` (`75.0%`) | **`7/8` (`87.5%`)** | `6/8` (`75.0%`) | `6/8` (`75.0%`) |
+| `multi_hop_synthesis` | `6/8` (`75.0%`) | `6/8` (`75.0%`) | `6/8` (`75.0%`) | `6/8` (`75.0%`) |
+| `security_hardening` | `6/8` (`75.0%`) | `4/8` (`50.0%`) | **`7/8` (`87.5%`)** | `4/8` (`50.0%`) |
+| `algo_precision` | `5/8` (`62.5%`) | **`6/8` (`75.0%`)** | `4/8` (`50.0%`) | `0/8` (`0.0%`) |
+| `spec_synthesis` | **`4/8` (`50.0%`)** | `3/8` (`37.5%`) | `1/8` (`12.5%`) | `2/8` (`25.0%`) |
+
+**Why `oQ8e` trails by `10` percentage points (`66.2%` vs. `76.2%`):** Notice that `oQ8e` scores `0/8` on `algo_precision` (missing edge cases/complexity bounds in sweep-lines, negative cycles, orderbooks, and Thompson NFA) and `2/8` on `spec_synthesis` while burning `46.52 GB` wired RAM during agentic sessions and decoding `16.8%` slower than `oQ4e` (`76.2` vs. `91.6 tok/s`, median all-trial wall `242.7 s` vs. `218.4 s`). Meanwhile, **`spec_synthesis`** (`12.5%–50.0%`) and **`algo_precision`** (`0.0%–75.0%`) serve as the highest-discrimination categories for future model generations.
+
+---
+
+## 6. Track A & Track B (`52.0 GiB` Metal Cap): Concurrency & Context Ceilings
+
+![Track A: Concurrency & Cache-Purge Envelope](results/charts/concurrency_cache_purge.png)
+
+![Track B: Context Health Envelope](results/charts/context_health_envelope.png)
+
+### 6.1 Track A: `2GB` vs. `8GB` Hot-Cache Ablation
+
+Sharing a `19,473`-token repository prefix across `N = 1..8` parallel coding subagents drives hot-cache usage to `2.44–2.45 GB` at `N=8`, causing `8` (`oQ4e`), `5` (`oQ5e`), and `6` (`oQ6e`) evictions under a `2GB` cache. Raising `--hot-cache-max-size 8GB` reduces evictions to **`0`** across every run, yielding **`8` purge-free concurrent subagents** on `oQ4e` (`37.50 GB`, `98.4%` Turn-2 hit, `2.74 s` TTFT p50, `78.8 tok/s` agg decode) and `oQ5e` (`40.62 GB`), while non-deduplicated batch GPU KV caps `oQ6e` at **`6`** (`soft` pressure @ `N=8`, `43.15 GB`) and `oQ8e` at **`1`** (`soft` @ `N=2` `44.75 GB`, `hard` @ `N=4` `47.88 GB`).
+
+### 6.2 Track B: Single-Session Context Under `52.0 GiB` (`49.0 GB` Guard)
+
+Every model achieved **`3/3` (100%) literal needle recall** at every executed depth with `0.0 MB` swap and `0` panics:
+
+| Model | Max Healthy Ctx (`52 GiB`) | Actual Tokens | Cold TTFT (`64K` / Max) | Cold Prefill (`64K` / Max) | Warm Decode (`64K` / Max) | Retention @ Max | Wired @ Max | Stop Trigger |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| **`oQ4e`** | **`300K`** | `300,426` | `26.89 s` / `133.74 s` | `2,828.9` / `2,246.3` tok/s | `56.69` / `22.55` tok/s | `39.78%` | `44.23 GB` (`normal`) | `358K` (`projected_wired_gb=49.29`) |
+| **`oQ5e`** | **`256K`** | `256,367` | `30.62 s` / `121.86 s` | `2,483.8` / `2,103.9` tok/s | `52.32` / `25.95` tok/s | `49.60%` | `43.38 GB` (`normal`) | `300K` (`hard_stop=49.38 >= 49.00 GB`) |
+| **`oQ6e`** | **`256K`** | `256,367` | `30.09 s` / `128.64 s` | `2,528.0` / `1,992.8` tok/s | `53.22` / `24.80` tok/s | `46.59%` | `48.09 GB` (`soft`) | `300K` (`projected_wired_gb=50.92`) |
+| **`oQ8e`** | **`64K`** | `76,062` | `31.09 s` / `31.09 s` | `2,446.5` / `2,446.5` tok/s | `49.70` / `49.70` tok/s | `100.0%` | `46.19 GB` (`soft`) | `128K` (`projected_wired_gb=50.08`) |
+
+Raising `iogpu.wired_limit_mb` from `51,200 MiB` (`50.0 GiB`) to **`53,248 MiB` (`52.0 GiB`)** directly unlocks **`256K`** healthy operation on `oQ6e` (`48.09 GB` wired, `0 MB` swap) and keeps `oQ4e` at `300K` with `4.77 GB` of wired margin below the `49.0 GB` guard.
+
+---
+
+## 7. Track D: Joint Subagent × Context Envelope & Staggered SSD Spillover
+
+![Track D: Joint Subagent x Context Envelope](results/charts/joint_subagent_context_envelope.png)
+
+Real multi-agent orchestrators rarely sit on Track A (`N` agents × `20K` shared prefix) or Track B (`1` agent × `256K`) alone. **Track D** stresses two realistic operating regimes under an `8 GB` RAM hot cache + `80 GB` NVMe SSD KV cache:
+
+1. **Sweep 1 — Burst (`shared` prefix, `N = M ∈ {2, 4, 8}`, `32K → 256K`):**
+   - **`oQ4e`** sustains `4/4` @ `N2:256K` (`throttled`, `44.73 GB`, R2 TTFT `5.27 s`, `100.0%` cached), `8/8` @ `N4:128K` (`throttled`, `44.62 GB`, R2 TTFT `5.90 s`), and **`16/16` @ `N8:64K`** (`throttled`, `42.72 GB`, R2 TTFT `8.10 s`, `95.4%` cached).
+   - **`oQ5e`** and **`oQ6e`** sustain `N2:128K` (`4/4`) and `N4:128K` (`8/8`), but both reject `N8` immediately at `32K` (`0/16`, `pressure_level_hard`).
+   - **`oQ8e`** only passes `N2:64K` (`4/4`) and `N4:32K` (`8/8`), hitting `hard_stop_wired_gb` (`51.56 GB`) at `N2:128K`.
+2. **Sweep 2 — Staggered SSD Spillover (`8` independent sessions, zero shared prefix, `M ∈ {1, 2}` in-flight):**
+   - Because `8` independent `64K` sessions exceed the `8 GB` RAM hot cache, `oMLX` spills inactive sessions to NVMe SSD (`173–244` hot evictions, `142` SSD loads, `149–157` SSD saves) and reloads them in Round 2 with **`99.9%–100.0%` cache hit rates**:
+   - **`oQ4e`** completes **`8 × 32K`** (`ssd_spill`, `0` throttle) and **`8 × 64K`** (`throttled`, `16/16`) at both `M=1` (**`1.81 s`** R2 TTFT p50, `37.68 GB`, `0 MB` swap) and `M=2` (**`3.99 s`** R2 TTFT p50, `40.19 GB`, `0 MB` swap), before hitting boundary rejection/swap at `128K`.
+   - **`oQ5e`** completes `M=1:32K` (`16/16`, `1.02 s`), hits `hard` rejection on `M=1:64K` (`8/16`), yet completes **`M=2:64K`** (`16/16`, `3.29 s` R2 TTFT p50, `43.24 GB`, `0 MB` swap).
+   - **`oQ6e`** completes **`8 × 32K`** at `M=1` (`0.73 s`) and `M=2` (`1.85 s`), rejecting `64K` (`8/16`, `12/16`).
+   - **`oQ8e`** fails even `8 × 32K` staggered (`11/16` `rejected` at `M=1`, `1/16` `unsafe` @ `52.78 GB` at `M=2`).
+
+---
+
+## 8. Daily-Driver Trade-offs & Recommendations on 64 GB Apple Silicon
+
+- **Overall #1 Daily Driver — `qwen4-35b-a3b-oq4e` (`oQ4e-mtp`):** Recommended default in `results/LEADERBOARD.md`. Ties #1 Pass@1 (**`76.25%`**, `36/40` any-of-2), fastest decode (**`91.6 tok/s`**) and warm TTFT (**`0.48 s`**), highest Quality/GB (**`1.705`**), deepest healthy context (**`300K`**), and the **only** quant supporting `8` burst subagents at `64K` and `8` independent staggered `64K` sessions cleanly at `M=1` and `M=2`. Configure `--hot-cache-max-size 8GB`, `--paged-ssd-cache-max-size 80GB`, `memory_guard_gb = 46`, and keep single-session context `<= 256K` for optimal decode speed (`33.9 tok/s` vs. `22.6 tok/s` at `300K`).
+- **Leanest Footprint / Fastest-Solve Alternative — `qwen4-35b-a3b-oq5e` (`oQ5e-mtp`):** Lowest peak wired across healthy runs (**`44.19 GB`**), `3.47×` lower KL (`0.0927`) and `97.5%` Track Q exact match, fastest median solve wall (**`154.5 s`**) and **`10.87` tasks/hr**, `256K` healthy context, `8` clean subagents (`Track A @ 8GB`), and clean `8 × 64K` staggered SSD spillover (`M=2`). Ideal if you prioritize `5`-bit logit fidelity and token efficiency while capping parallel burst agents at `<= 4`.
+- **Highest Consistency (`Pass^2`) — `qwen4-35b-a3b-oq6e` (`oQ6e-mtp`):** Highest `Pass^2` (**`67.5%`**, `27/40` solved on both attempts), lowest KL among `<=6`-bit quants (`0.0460`, `100%` Top-1), and `256K` healthy context under `52 GiB` (`48.09 GB`), at the cost of `48.09 GB` peak wired headroom and `32K` staggered `N=8` SSD limit.
+- **`oQ8e-mtp` (`8.736 bpw`):** On `64 GB` UMA, `39.00 GB` resident weights leave insufficient KV headroom (`64K` context, `1` clean subagent, `0/8` on `algo_precision`), making `oQ4e`/`oQ5e`/`oQ6e` strictly superior on 64 GB hardware.
+
+---
+
+## 9. Reproducibility
+
+All task definitions (`40` tasks), Harbor sandboxes, FrontierCode verifiers, `oMLX` telemetry collectors, raw result JSONs, model cards, `6` charts, and `REPORT.html` are versioned at tag **`v2.0.0`**:
 
 ```bash
 git clone https://github.com/yash0530/M5-Bench.git && cd M5-Bench
 python3.12 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/pytest -v
 .venv/bin/m5bench doctor --model models/qwen4-35b-a3b-oq4e.toml
-.venv/bin/m5bench run --model models/qwen4-35b-a3b-oq4e.toml --ns 1,2,3,4,6,8 --hot-cache-sizes 2GB,8GB --depths 64k,128k,200k,256k,300k,350k,384k --hard-stop-wired-gb 47.5 --trials 1
+.venv/bin/m5bench run --model models/qwen4-35b-a3b-oq4e.toml --reasoning-effort high --timeout-override 900 --max-turns-override 40 --trials 2 --resume
 .venv/bin/m5bench validate --results results --models qwen4-35b-a3b-oq4e,qwen4-35b-a3b-oq5e,qwen4-35b-a3b-oq6e,qwen4-35b-a3b-oq8e
 .venv/bin/m5bench report --models-dir models --results-dir results
 ```

@@ -5,22 +5,24 @@
   "eff_cores": 12,
   "memory_bytes": 68719476736,
   "memory_gb": 64.0,
-  "iogpu_wired_limit_mb": 51200,
-  "metal_wired_limit_gb": 50.0,
+  "iogpu_wired_limit_mb": 53248,
+  "metal_wired_limit_gb": 52.0,
+  "metal_wired_cap_gb": 52.0,
+  "healthy_wired_gb": 49.0,
   "os_name": "macOS",
   "os_version": "27.2.1",
   "os_build": "26B131",
   "swap_total_mb": 1024.0,
-  "swap_used_mb": 175.56,
-  "wired_gb": 4.14,
-  "free_gb": 25.59,
-  "active_gb": 8.77,
-  "compressed_gb": 1.74,
+  "swap_used_mb": 214.19,
+  "wired_gb": 4.06,
+  "free_gb": 41.72,
+  "active_gb": 5.99,
+  "compressed_gb": 3.99,
   "power": {
     "source": "AC Power",
     "ac_power": true,
-    "battery_percent": 80,
-    "charging": false
+    "battery_percent": 79,
+    "charging": true
   },
   "panic_count": 0
 }

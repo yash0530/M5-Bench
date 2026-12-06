@@ -1,8 +1,8 @@
 # M5-Bench Model Card: `qwen4-35b-a3b-oq8e`
 
-_Generated 2026-12-05 03:50 UTC by `m5bench report`._
+_Generated 2026-12-06 10:53 UTC by `m5bench report`._
 
-> **Verdict:** Limited (45.0% Pass@1) | peak wired 48.0 GB exceeds 47.5 GB healthy threshold | 1 purge-free subagents, healthy to 64K context.
+> **Verdict:** Capable (66.2% Pass@1) | HEALTHY | 1 purge-free subagents, healthy to 64K context.
 
 ## Provenance
 
@@ -18,7 +18,7 @@ _Generated 2026-12-05 03:50 UTC by `m5bench report`._
 | Sampling | T=1.0, top_p=0.95, top_k=20, min_p=0.0, effort=xhigh |
 | Cache config | hot=2GB (write-through=True), SSD=40GB, guard=46 GB |
 | Hardware | chip=Apple M5 Pro, memory_gb=64.0, os_version=27.2.1 |
-| Tracks present | A, B, C |
+| Tracks present | A, B, C, Q, D |
 
 ## Concurrency & Cache-Purge Envelope (Track A)
 
@@ -37,68 +37,100 @@ _Generated 2026-12-05 03:50 UTC by `m5bench report`._
 
 ## Context Health Envelope (Track B)
 
-**Max healthy context:** 64K (64,000 tokens; healthy = ok, peak wired <= 47.5 GB, 0 swap, 0 panics)
+**Max healthy context:** 64K (64,000 tokens; healthy = ok, peak wired <= 49.0 GB, 0 swap, 0 panics)
 
 | Depth | Prompt tokens | Healthy | Recall | Cold TTFT | Cold prefill tok/s | Warm TTFT | Warm decode tok/s | Decode retention vs 64K | Peak wired GB | Min free GB | Swap MB | Pressure |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 64K | 76062 | yes | 3/3 | 29.77 s | 2555 | 1.05 s | 63.1 | 100.0% | 45.3 | 0.1 | 0 | soft |
+| 64K | 76062 | yes | 3/3 | 31.09 s | 2447 | 1.11 s | 49.7 | 100.0% | 46.2 | 0.2 | 0 | soft |
 | 128K | 0 | no | 0/3 | 0.00 s | 0 | n/a | n/a | n/a | 0.0 | 0.0 | 0 | normal |
 
 ## Quality & FrontierCode Reliability (Track C)
 
 | Metric | Value |
 |---|---|
-| Pass@1 | 45.0% |
-| Tasks passed | 9/20 |
-| Blocker pass rate | 60.0% |
-| Reverse-test pass rate | 0.0% |
-| First-try pass rate | 45.0% |
-| Schema violation rate | 0.00% |
-| Median tokens to solution | 12,100 |
+| Pass@1 (95% bootstrap CI) | 66.2% [53.8%, 78.8%] |
+| Pass^2 (all 2 trials) | 55.0% |
+| Pass@2 (any of 2) | 77.5% |
+| Trials per task | 2 |
+| Tasks passed | 31/40 |
+| Blocker pass rate | 68.8% |
+| Reverse-test pass rate | 69.6% |
+| First-try pass rate | 58.8% |
+| Schema violation rate | 1.45% |
+| Median tokens to solution | 11,700 |
+
+## Quantization Fidelity & Logit Calibration (Track Q)
+
+| Metric | Value |
+|---|---|
+| Greedy exact-match (T=0.0) | 39/40 (97.5%) |
+| Domain exact-match | code: 100%, math: 90%, multihop: 100%, schema: 100% |
+| KL divergence vs ref | 0.00000 |
+| Top-1 logit agreement | 100.0% |
+| Mean NLL vs ref top-1 | 0.0751 |
+| Logprobs probes | 20 (logprobs=yes) |
+
+## Joint Subagent × Context Envelope (Track D)
+
+| Mode | Prefix | Sessions | In-flight | Context | OK | Zone | Hot evictions | SSD loads | R1 TTFT p50 | R2 TTFT p50 | R2 TTFT p95 | R2 cached | Peak wired GB | Swap MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| burst | shared | 2 | 2 | 32K | 4/4 | throttled | 0 | 10 | 19.64 s | 1.01 s | 1.09 s | 99.8% | 44.6 | 0 |
+| burst | shared | 2 | 2 | 64K | 4/4 | throttled | 0 | 16 | 39.13 s | 1.37 s | 1.46 s | 99.9% | 45.7 | 0 |
+| burst | shared | 2 | 2 | 128K | 0/4 | unsafe | 0 | 0 | 0.00 s | 0.00 s | 0.00 s | 0.0% | 51.6 | 0 |
+| burst | shared | 4 | 4 | 32K | 8/8 | throttled | 0 | 18 | 108.84 s | 4.57 s | 5.04 s | 93.4% | 45.9 | 0 |
+| burst | shared | 4 | 4 | 64K | 1/8 | rejected | 0 | 0 | 25.39 s | 0.00 s | 0.00 s | 0.0% | 47.3 | 0 |
+| burst | shared | 8 | 8 | 32K | 1/16 | rejected | 0 | 0 | 12.14 s | 0.00 s | 0.00 s | 0.0% | 48.4 | 0 |
+| staggered | independent | 8 | 1 | 32K | 11/16 | rejected | 17 | 36 | 28.72 s | 1.56 s | 1.61 s | 99.9% | 46.4 | 0 |
+| staggered | independent | 8 | 2 | 32K | 1/16 | unsafe | 0 | 0 | 29.18 s | 0.00 s | 0.00 s | 0.0% | 52.8 | 0 |
 
 ## Per-Category Pass Rate
 
 | Category | Trials | Passed | Pass rate |
 |---|---|---|---|
-| bugfix_reverse | 4 | 0 | 0.0% |
-| long_context_debug | 4 | 0 | 0.0% |
-| patch_scope | 4 | 4 | 100.0% |
-| terminal_ops | 4 | 2 | 50.0% |
-| tool_restraint | 4 | 3 | 75.0% |
+| algo_precision | 8 | 0 | 0.0% |
+| bugfix_reverse | 8 | 6 | 75.0% |
+| concurrency_races | 8 | 6 | 75.0% |
+| long_context_debug | 8 | 5 | 62.5% |
+| multi_hop_synthesis | 8 | 6 | 75.0% |
+| patch_scope | 8 | 8 | 100.0% |
+| security_hardening | 8 | 4 | 50.0% |
+| spec_synthesis | 8 | 2 | 25.0% |
+| terminal_ops | 8 | 8 | 100.0% |
+| tool_restraint | 8 | 8 | 100.0% |
 
 ## Failure Taxonomy
 
 | Class | Trials | Share |
 |---|---|---|
-| passed | 9 | 45.0% |
-| execution | 7 | 35.0% |
-| coherence | 3 | 15.0% |
-| verification | 1 | 5.0% |
+| passed | 53 | 66.2% |
+| execution | 8 | 10.0% |
+| coherence | 0 | 0.0% |
+| verification | 19 | 23.8% |
 | infrastructure | 0 | 0.0% |
 
 ## Latency & Throughput Tails
 
 | Metric | Value |
 |---|---|
-| Agentic TTFT p50 (median over trials) | 0.73 s |
-| Agentic TTFT p95 (worst trial) | 3.43 s |
-| Decode tok/s median | 77.0 |
-| Decode tok/s p95-low (worst trial) | 59.5 |
-| Median trial wall time | 273 s |
+| Agentic TTFT p50 (median over trials) | 0.60 s |
+| Agentic TTFT p95 (worst trial) | 4.74 s |
+| Decode tok/s median | 76.1 |
+| Decode tok/s p95-low (worst trial) | 56.1 |
+| Median trial wall time | 243 s |
 | Turn-2 TTFT p99 (worst N) | 2.81 s |
 | Peak aggregate decode tok/s | 66.6 |
-| Warm TTFT p50 (card) | 0.73 s |
-| Cold TTFT @64K | 29.77 s |
-| Cold prefill @64K | 2555 tok/s |
-| KV prefix-cache hit | 91.5% |
+| Warm TTFT p50 (card) | 0.60 s |
+| Cold TTFT @64K | 31.09 s |
+| Cold prefill @64K | 2447 tok/s |
+| KV prefix-cache hit | 95.0% |
 | Decode retention @ max healthy ctx | 100.0% |
 
 ## Memory, Swap & Panic Health
 
 | Invariant | Observed | Status |
 |---|---|---|
-| Peak wired memory | 48.05 GB | FAIL |
-| Metal wired cap headroom | 1.95 GB | PASS |
+| Peak wired memory | 48.05 GB | PASS |
+| Metal wired cap headroom | 3.95 GB | PASS |
 | Swap growth (sum over runs) | 0 MB | PASS |
 | Kernel panics | 0 | PASS |
 
@@ -106,10 +138,10 @@ _Generated 2026-12-05 03:50 UTC by `m5bench report`._
 
 | Metric | Value |
 |---|---|
-| Quality per GB (Pass@1 pp / peak wired GB) | 0.936 |
-| Solved tasks per hour | 6.15 |
-| Median tokens to solution | 12,100 |
+| Quality per GB (Pass@1 pp / peak wired GB) | 1.379 |
+| Solved tasks per hour | 8.42 |
+| Median tokens to solution | 11,700 |
 
 ## Verdict
 
-Limited (45.0% Pass@1) | peak wired 48.0 GB exceeds 47.5 GB healthy threshold | 1 purge-free subagents, healthy to 64K context.
+Capable (66.2% Pass@1) | HEALTHY | 1 purge-free subagents, healthy to 64K context.

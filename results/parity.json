@@ -7,5 +7,222 @@
     "qwen4-35b-a3b-oq8e"
   ],
   "errors": [],
-  "warnings": []
+  "warnings": [
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "health.swap",
+      "message": "agentic concurrency_races/01_deadlock_lock_ordering#1 background OS paging at low wired memory (47.12 MB, wired=27.2 GB)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N2:M2:256K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:128K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:256K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N8:M8:64K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N8:M8:128K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:64K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:128K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M2:64K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq4e",
+      "check": "health.swap",
+      "message": "envelope staggered:indep:N8:M2:128K swap grew 866.12 MB (envelope boundary)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N2:M2:128K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "health.swap",
+      "message": "envelope burst:shared:N2:M2:256K swap grew 249.88 MB (envelope boundary)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:128K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:256K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N8:M8:32K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:32K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:64K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M2:32K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M2:64K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq5e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M2:128K hit rejected (prefill_rejected=4)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N2:M2:128K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N2:M2:256K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:64K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:128K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:256K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N8:M8:32K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:32K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:64K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M2:32K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq6e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M2:64K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq8e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N2:M2:32K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq8e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N2:M2:64K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq8e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:32K hit throttled (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq8e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N4:M4:64K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq8e",
+      "check": "envelope.boundary",
+      "message": "envelope burst:shared:N8:M8:32K hit rejected (prefill_rejected=0)"
+    },
+    {
+      "severity": "warning",
+      "model_id": "qwen4-35b-a3b-oq8e",
+      "check": "envelope.boundary",
+      "message": "envelope staggered:indep:N8:M1:32K hit rejected (prefill_rejected=0)"
+    }
+  ]
 }
